@@ -85,7 +85,7 @@
   .tag-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 7px;
     background: var(--panel); border: 1px solid var(--border2); font-weight: 500; }
   .tag-chip:hover { border-color: var(--chrome); }
-  .tag-chip.recording { background: var(--danger); border-color: var(--danger); color: #fff; animation: pulse 1.1s infinite; }
+  .tag-chip.recording { background: var(--danger); border-color: var(--danger); color: #fff; }
   .tag-chip .tag-name { background: none; border: none; padding: 0; display: inline-flex; align-items: center; gap: 6px; }
   .tag-chip .tag-key { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 4px;
     background: transparent; border: 1px solid transparent; color: var(--faint); font-size: 10px; font-weight: 600; line-height: 1; }
@@ -94,7 +94,6 @@
   .tag-chip:hover .tag-key { color: var(--chrome); border-color: var(--border2); }
   .tag-chip .tag-key.listening { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .tag-chip.recording .tag-key { color: #fff; border-color: rgba(255,255,255,0.4); background: rgba(0,0,0,0.25); }
-  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
   /* перетаскивание тегов */
   .tag-chip.dragging { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 6px 16px rgba(0,0,0,0.45); opacity: 0.92; position: relative; z-index: 2; }
   body.tag-dragging, body.tag-dragging * { cursor: grabbing !important; user-select: none; }
@@ -195,7 +194,7 @@
   .rec-badge { position: absolute; top: 10px; left: 10px; display: none; align-items: center; gap: 8px; font-size: 12px; font-weight: 600;
     background: rgba(14,14,16,0.82); border: 1px solid var(--danger); color: #fff; padding: 5px 10px; border-radius: 7px; pointer-events: none; }
   .rec-badge.show { display: flex; }
-  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: pulse 1s infinite; }
+  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
   .mode-badge { position: absolute; top: 10px; right: 10px; display: none; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
     background: rgba(14,14,16,0.82); border: 1px solid var(--accent-line); color: var(--accent); padding: 5px 10px; border-radius: 7px; pointer-events: none; }
   .mode-badge.show { display: block; }
@@ -736,16 +735,6 @@
   }
   .ctx-item:active { transform: scale(0.985); }
 
-  /* окна: короткое появление из центра, закрытие быстрее */
-  .modal-overlay { opacity: 0; transition: opacity 120ms ease, display 120ms allow-discrete; }
-  .modal-overlay.active { opacity: 1; transition: opacity 180ms var(--ease-out), display 180ms allow-discrete; }
-  .modal-overlay .modal { transform: scale(0.96); transition: transform 120ms ease; }
-  .modal-overlay.active .modal { transform: none; transition: transform 200ms var(--ease-out); }
-  @starting-style {
-    .modal-overlay.active { opacity: 0; }
-    .modal-overlay.active .modal { transform: scale(0.96); }
-  }
-
   /* меню правой кнопки и всплывающий выбор цвета/логотипа: растут от места вызова, закрываются мгновенно */
   .ctx-menu, .hl-pop { opacity: 0; transform: scale(0.97); }
   .ctx-menu.show, .hl-pop.show { opacity: 1; transform: none; transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out); }
@@ -755,8 +744,7 @@
 
   /* «уменьшить движение» в Windows: без пульсации и «приближения» окон (заставка с вращающимся глазом — всегда, это фирменный знак) */
   @media (prefers-reduced-motion: reduce) {
-    .tag-chip.recording, .rec-dot { animation: none; }
-    .modal-overlay .modal, .modal-overlay.active .modal, .ctx-menu, .hl-pop { transform: none; }
+    .ctx-menu, .hl-pop { transform: none; }
     .swatch:hover { transform: none; }
     .link-prog .lp-fill.indet { animation-duration: 2.4s; }
   }
@@ -966,8 +954,7 @@
   .fast-pill { background: rgba(36,36,41,0.62); border-color: var(--glass-line2); }
 
   /* всплывающее */
-  .modal-overlay { background: rgba(6,6,8,0.42); backdrop-filter: blur(6px); }
-  .modal { background: rgba(28,28,32,0.82); border-color: var(--glass-line2); backdrop-filter: blur(26px) saturate(150%); box-shadow: var(--glass-top), 0 30px 80px rgba(0,0,0,0.55); border-radius: 16px; }
+  .modal { border-color: var(--glass-line2); box-shadow: var(--glass-top), 0 30px 80px rgba(0,0,0,0.55); border-radius: 16px; }
   .hotkey-row { border-bottom-color: var(--glass-line); }
   .ctx-menu, .hl-pop, .toast { background: rgba(34,34,39,0.8); border-color: var(--glass-line2); backdrop-filter: blur(22px) saturate(150%); }
   .ctx-item:hover { background: rgba(255,255,255,0.08); }
@@ -1037,7 +1024,7 @@
   .project-item { background: var(--glass); border-color: var(--glass-line); border-radius: 18px; box-shadow: var(--glass-top), 0 20px 50px rgba(0,0,0,0.3); backdrop-filter: blur(16px) saturate(150%); }
   .project-item:hover { background: rgba(255,255,255,0.085); border-color: rgba(227,52,60,0.6); }
   .recent-empty { border-radius: 18px; }
-  .modal { background: rgba(24,25,29,0.9); border-color: var(--glass-line2); border-radius: 22px; }
+  .modal { background: #18191d; border-color: var(--glass-line2); border-radius: 22px; }
   .modal-overlay { background: rgba(5,6,8,0.6); }
   .ctx-menu, .hl-pop { background: rgba(28,29,33,0.95); border-radius: 14px; }
   .toast { background: rgba(28,29,33,0.95); }
@@ -2534,7 +2521,14 @@
     }
   }
   function hasOverlayContent() {
-    return drawingActive() || isDrawing || hlMode || (strokesByKey[drawKey()] || []).length > 0 || liveHls().length > 0 || (graphicsByKey[drawKey()] || []).length > 0 || canvasDirty;
+    // Само начало записи тега не меняет изображение на прозрачном холсте.
+    if (canvasDirty || currentShape || isDrawing || hlMode || holdState?.rep && holdState.badge) return true;
+    const key = drawKey();
+    const recKey = activeRecordingKey();
+    const rec = recKey && recordingTags[recKey];
+    const strokes = rec ? rec.strokes : strokesByKey[key];
+    return !!(strokes?.length || liveHls().length || (rec && highlightsByKey.scratch?.length) ||
+      graphicsByKey[key]?.length || (posState?.mode === 'lasso' && posState.far));
   }
   function rafLoop() { uiTick(); rafId = video.paused ? 0 : requestAnimationFrame(rafLoop); }
   function cancelRaf() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
