@@ -393,6 +393,18 @@ function createWindow() {
     },
   });
 
+  win.webContents.on('will-prevent-unload', (event) => {
+    let en = false;
+    try { en = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')).language === 'en'; } catch (_) {}
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      message: en ? 'The project could not be saved.' : 'Не удалось сохранить разбор.',
+      detail: en ? 'Stay in the project to retry or choose a different projects folder.' : 'Останьтесь в разборе, чтобы повторить сохранение или выбрать другую папку проектов.',
+      buttons: en ? ['Stay', 'Leave without saving'] : ['Остаться', 'Выйти без сохранения'],
+      defaultId: 0, cancelId: 0,
+    });
+    if (choice === 1) event.preventDefault(); // Electron: разрешить закрытие вопреки запрету страницы
+  });
   hookUiZoom(win);
   watchFirstPaint(win);
   win.maximize();
@@ -567,6 +579,33 @@ function writeProjectFile(projectsFolder, videoPath, data) {
   fs.writeFileSync(tmp, JSON.stringify(payload), 'utf-8');
   fs.renameSync(tmp, file);
 }
+
+ipcMain.handle('relink-project', (_event, { projectsFolder, file, videoPath }) => {
+  try {
+    const folder = path.resolve(projectsFolder || defaultProjectsFolder());
+    const oldFile = path.resolve(file);
+    if (path.dirname(oldFile) !== folder || path.extname(oldFile).toLowerCase() !== '.json') throw new Error('Invalid project path');
+    const data = JSON.parse(fs.readFileSync(oldFile, 'utf8'));
+    if (!data || typeof data.videoPath !== 'string') throw new Error('Invalid project data');
+    const target = projectFileFor(folder, videoPath);
+    if (oldFile === target) return { ok: true, data };
+    data.videoPath = videoPath;
+    data.videoName = path.basename(videoPath);
+    data.updatedAt = Date.now();
+    const stage = fs.mkdtempSync(path.join(folder, '.relink-'));
+    const tmp = path.join(stage, 'project.json');
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(data), 'utf8');
+      fs.copyFileSync(tmp, target, fs.constants.COPYFILE_EXCL);
+    } finally {
+      try { fs.unlinkSync(tmp); } catch (_) {}
+      try { fs.rmdirSync(stage); } catch (_) {}
+    }
+    try { fs.unlinkSync(oldFile); }
+    catch (_) { return { ok: true, data, oldCopyKept: true }; }
+    return { ok: true, data };
+  } catch (e) { return { ok: false, conflict: e.code === 'EEXIST', error: e.message }; }
+});
 
 // синхронное сохранение при закрытии окна
 ipcMain.on('save-project-sync', (event, { projectsFolder, videoPath, data }) => {
@@ -827,7 +866,6 @@ async function liveBegin(opts, dir, meta, first) {
       if (fo) {
         const headers = fo.http_headers || {};
         const stream = vkdvr.createStream({ url: fo.url, headers, state: dvr, fetchBuf: netGetRetry, fetchText: netText,
-          log: (m) => console.log('[vk] ' + m),
           onProgress: (p) => {
             meta.dvr.pos = p.pos; meta.behind = p.total ? Math.max(0, (p.total - p.pos) / 1000) : 0;
             if (Date.now() - lastSave > 5000) { lastSave = Date.now(); saveMeta(); }
@@ -835,7 +873,7 @@ async function liveBegin(opts, dir, meta, first) {
           } });
         return { ok: true, stream };
       }
-      // перемотки больше нет (эфир закончился или VK сменил вид) — дальше с живого края
+      return { ok: false, ended: info.is_live === false, error: 'Архивная дорожка VK больше недоступна.' };
     }
     if (info.is_live === false || (info.live_status && info.live_status !== 'is_live')) return { ok: false, ended: true, error: 'трансляция закончилась' };
     const f = livePickFormat(info, opts.quality);
@@ -893,7 +931,7 @@ ipcMain.handle('live-start', async (event, opts) => {
   try { settings = Object.assign(settings, JSON.parse(fs.readFileSync(settingsPath(), 'utf-8'))); } catch (e) {}
   const d = new Date(), pad = (n) => String(n).padStart(2, '0');
   const title = liveSafe(info.title || info.fulltitle || info.id);
-  const dir = path.join(settings.downloadsFolder || defaultDownloadsFolder(), 'Трансляции', liveSafe(title + ' ' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + '-' + pad(d.getMinutes())));
+  const dir = path.join(settings.downloadsFolder || defaultDownloadsFolder(), 'Трансляции', liveSafe(title + ' ' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + '-' + pad(d.getMinutes()) + '-' + pad(d.getSeconds()) + '-' + d.getMilliseconds()));
   const meta = { url, title, extractor: info.extractor || '', startedAt: Date.now(), quality: opts.quality || '720' };
   // с начала эфира: у VK — проверяем, что прошлые кусочки доступны
   let fromStartNote = '';
@@ -902,7 +940,8 @@ ipcMain.handle('live-start', async (event, opts) => {
     let ok = false;
     if (fo) { send('Проверяю запись эфира с начала…'); try { ok = (await vkdvr.probe(netText, fo.url, fo.http_headers || {})).ok; } catch (e) {} }
     if (ok) meta.dvr = { pos: 0 };
-    else fromStartNote = /^vk/i.test(info.extractor || '') ? 'VK не отдаёт этот эфир с начала — запись идёт с текущего момента.' : 'С начала эфира пока можно только для VK Видео — запись идёт с текущего момента.';
+    else if (/^vk/i.test(info.extractor || '')) return { ok: false, error: 'Не удалось получить начало эфира VK. Повторите подключение или снимите галочку «С начала трансляции», чтобы записывать с текущего момента.' };
+    else fromStartNote = 'С начала эфира пока можно только для VK Видео — запись идёт с текущего момента.';
   }
   try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'live.json'), JSON.stringify(meta, null, 1)); } catch (e) { return { ok: false, kind: 'disk', error: 'Не удалось создать папку записи: ' + e.message }; }
   send('Подключаюсь к эфиру…');

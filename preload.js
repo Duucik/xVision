@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
   selectProjectsFolder: () => ipcRenderer.invoke('select-projects-folder'),
+  relinkProject: (payload) => ipcRenderer.invoke('relink-project', payload),
   loadProjectForVideo: (payload) => ipcRenderer.invoke('load-project-for-video', payload),
   saveProject: (payload) => ipcRenderer.invoke('save-project', payload),
   saveProjectSync: (payload) => ipcRenderer.sendSync('save-project-sync', payload),

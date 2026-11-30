@@ -155,7 +155,8 @@ class LiveSession extends EventEmitter {
     // нет ни одного кусочка с самого начала — ссылка не работает
     if (this.rec.segs === 0 && this.fails >= 2) { this._clearPoll(); this._set('error', { error: msg || 'не удалось подключиться к трансляции' }); return; }
     // трансляция, похоже, закончилась: несколько попыток подряд без новых кусочков — список закрываем, запись готова
-    if (ended || /has ended|not currently live|is offline|не в эфире|закончил/i.test(msg) || this.fails >= 5) { this._clearPoll(); this._poll(true); this._set('ended', { error: msg }); return; }
+    if (ended || /has ended|not currently live|is offline|не в эфире|закончил/i.test(msg)) { this._clearPoll(); this._poll(true); this._set('ended', { error: msg }); return; }
+    if (this.fails >= 5) { this._clearPoll(); this._poll(true); this._set('error', { error: msg }); return; }
     this._set('reconnecting', { error: msg });
     const wait = Math.min(30, 2 * Math.pow(2, this.fails)) * 1000;
     this.timer = setTimeout(() => this._run(), wait);

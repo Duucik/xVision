@@ -55,6 +55,7 @@
   .file-chip.show { display: block; }
   .tb-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
   .save-status { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+  #retryProjectSave[hidden] { display: none; }
   .save-status .ic { color: var(--ok); width: 13px; height: 13px; }
 
   .tbtn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 7px;
@@ -1103,7 +1104,7 @@
     </div>
     <div class="tb-center"><span class="file-chip" id="fileChip"></span></div>
     <div class="tb-right">
-      <span class="save-status" id="saveStatus"></span>
+      <span class="save-status" id="saveStatus"></span><button type="button" class="tbtn" id="retryProjectSave" hidden></button>
       <button type="button" class="tbtn" id="relaxBtn" aria-pressed="false" style="display:none;">Relax</button>
       <button class="tbtn" id="timingBtn" style="display:none;"><svg class="ic"><use href="#i-timer"/></svg><span data-i18n="timing_btn">Тайминги</span></button>
       <button class="tbtn" id="linkBtn"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="link_btn">По ссылке</span></button>
@@ -1825,7 +1826,7 @@
       text_ph: 'Текст…',
       undo: 'Отменить последний объект', clear: 'Очистить всё', thickness: 'Толщина', custom_color: 'Свой цвет',
       draw_mode: 'Рисование', rec_badge: 'ЗАПИСЬ ТЕГОВ ({n}) — рисуете для «{tag}»',
-      saved_at: 'Сохранено в', mute: 'Звук', volume: 'Громкость', speed: 'Скорость', play_pause: 'Пауза / воспроизведение',
+      save_pending: 'Сохраняется…', save_failed: 'Разбор не сохранён', save_retry: 'Повторить', saved_at: 'Сохранено в', mute: 'Звук', volume: 'Громкость', speed: 'Скорость', play_pause: 'Пауза / воспроизведение',
       selected_range: 'Выбрано',
       settings_title: 'Настройки', settings_language: 'Язык',
       settings_projects_folder: 'Папка для сохранения проектов',
@@ -1975,7 +1976,7 @@
       text_ph: 'Text…',
       undo: 'Undo last object', clear: 'Clear all', thickness: 'Thickness', custom_color: 'Custom color',
       draw_mode: 'Drawing', rec_badge: 'RECORDING TAGS ({n}) — drawing for “{tag}”',
-      saved_at: 'Saved at', mute: 'Sound', volume: 'Volume', speed: 'Speed', play_pause: 'Play / pause',
+      save_pending: 'Saving…', save_failed: 'Project not saved', save_retry: 'Retry', saved_at: 'Saved at', mute: 'Sound', volume: 'Volume', speed: 'Speed', play_pause: 'Play / pause',
       selected_range: 'Selected',
       settings_title: 'Settings', settings_language: 'Language',
       settings_projects_folder: 'Projects save folder',
@@ -2009,7 +2010,7 @@
       media: (() => { const o = {}; Object.keys(graphicsByKey).forEach((k) => (graphicsByKey[k] || []).forEach((g) => { if (g.img && mediaLib[g.img]) o[g.img] = mediaLib[g.img]; })); return o; })(),
       logos: (() => { const o = {}; logosUsedInProject().forEach((id) => { const m = logoMeta(id); if (m) o[id] = m; }); return o; })(),
       duration: duration || 0,
-      lastPosition: video.currentTime || 0,
+      lastPosition: pendingSeek || video.currentTime || 0,
       videoName: currentVideoPath ? currentVideoPath.split(/[/\\]/).pop() : '',
       sourceUrl: currentSourceUrl || '',
     };
@@ -2018,22 +2019,40 @@
     const d = new Date();
     saveStatus.innerHTML = ico('check') + '<span>' + t('saved_at') + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '</span>';
   }
+  let saveRevision = 0;
+  const retryProjectSave = $('retryProjectSave');
+  retryProjectSave.onclick = () => flushProjectSave();
   function scheduleProjectSave() {
-    if (!currentVideoPath || !appSettings.projectsFolder) return;
+    if (!currentVideoPath || !projectLoaded) return;
+    ++saveRevision;
+    if (retryProjectSave.hidden) saveStatus.textContent = t('save_pending');
     clearTimeout(projectSaveTimer);
     projectSaveTimer = setTimeout(flushProjectSave, 900);
   }
-  // немедленное сохранение (выход на главный экран, смена видео, закрытие окна)
   function flushProjectSave(sync) {
     clearTimeout(projectSaveTimer);
     projectSaveTimer = null;
-    if (!currentVideoPath || !appSettings.projectsFolder || !projectLoaded) return;
-    const payload = { projectsFolder: appSettings.projectsFolder, videoPath: currentVideoPath, data: projectData() };
-    if (sync === true) window.api.saveProjectSync(payload);
-    else window.api.saveProject(payload);
-    showSaved();
+    if (!currentVideoPath || !projectLoaded) return true;
+    const revision = ++saveRevision;
+    const finish = (ok) => {
+      if (revision !== saveRevision) return ok;
+      retryProjectSave.hidden = ok;
+      if (ok) showSaved();
+      else {
+        saveStatus.textContent = t('save_failed');
+        retryProjectSave.textContent = t('save_retry');
+      }
+      return ok;
+    };
+    try {
+      const payload = { projectsFolder: appSettings.projectsFolder, videoPath: currentVideoPath, data: projectData() };
+      if (sync === true) return finish(window.api.saveProjectSync(payload) === true);
+      return window.api.saveProject(payload).then((result) => finish(result?.ok === true), () => finish(false));
+    } catch (_) { return finish(false); }
   }
-  window.addEventListener('beforeunload', () => flushProjectSave(true));
+  window.addEventListener('beforeunload', (event) => {
+    if (!flushProjectSave(true)) { event.preventDefault(); event.returnValue = false; }
+  });
 
   function applyProject(project) {
     clips = Array.isArray(project.clips) ? project.clips : [];
@@ -2084,7 +2103,7 @@
 
   // ---------- screens ----------
   function showHome() {
-    flushProjectSave();
+    if (!flushProjectSave(true)) return;
     video.pause();
     if (video._hls) { try { video._hls.destroy(); } catch (e) {} video._hls = null; }
     liveInfo = null; liveRenderUI();
@@ -2199,7 +2218,7 @@
       liveInfo.active = false; liveInfo.state = 'stopped'; liveRenderUI();
     }
     // склеить в MP4 — разбор переедет на обычный видеофайл
-    flushProjectSave(true);
+    if (!flushProjectSave(true)) return;
     liveInfo.finalizing = true; liveRenderUI();
     const pos = video.currentTime;
     const r = await window.api.liveFinalize({ vod: liveInfo.vod, projectsFolder: appSettings.projectsFolder });
@@ -2258,8 +2277,19 @@
   });
 
   async function openVideo(filePath, projectObj, oldProjectFile, sourceUrl) {
-    if (!filePath) return;
-    flushProjectSave();
+    if (!filePath || !flushProjectSave(true)) return false;
+    if (oldProjectFile) {
+      let result;
+      try { result = await window.api.relinkProject({ projectsFolder: appSettings.projectsFolder, file: oldProjectFile, videoPath: filePath }); }
+      catch (e) { result = { error: e.message }; }
+      if (!result?.ok) {
+        toast(result?.conflict ? te('Для этого видео уже есть разбор. Выберите другой файл.', 'This video already has a project. Choose another file.') :
+          te('Не удалось перенести разбор: ', 'Could not move project: ') + (result?.error || ''), true);
+        return false;
+      }
+      projectObj = result.data;
+      if (result.oldCopyKept) toast(te('Разбор перенесён. Старая копия также сохранена.', 'Project moved. The old copy was also retained.'));
+    }
     projectLoaded = false;
     currentVideoPath = filePath;
     videoFps = 0; fetchVideoFps(filePath);
@@ -2280,12 +2310,12 @@
     saveStatus.innerHTML = '';
     updateInOutButtons();
     let proj = projectObj;
-    if (!proj && appSettings.projectsFolder) {
+    if (!proj) {
       proj = await window.api.loadProjectForVideo({ projectsFolder: appSettings.projectsFolder, videoPath: filePath });
     }
     currentSourceUrl = sourceUrl || (proj && proj.sourceUrl) || '';
     let restored = false;
-    if (proj) { restored = applyProject(proj); pendingSeek = proj.lastPosition || 0; } else { pendingSeek = 0; }
+    if (proj) { restored = applyProject(proj); duration = duration || proj.duration || 0; pendingSeek = proj.lastPosition || 0; } else { pendingSeek = 0; }
     projectLoaded = true;
     tagFilter.clear();
     dock.classList.add('collapsed'); // разбор открывается без журнала клипов — всё место под видео; журнал открывается «усами» внизу
@@ -2293,8 +2323,8 @@
     renderClips(); renderTags(); updateDrawUI();
     exportStatus.textContent = restored ? t('project_restored') + ' — ' + clips.length : '';
     setProgress(0, false);
-    if (oldProjectFile) await window.api.deleteProject({ file: oldProjectFile, projectsFolder: appSettings.projectsFolder });
     flushProjectSave(); // сразу создаём сейв, чтобы разбор появился в списке
+    return true;
   }
 
   async function pickAndOpenVideo() {
@@ -2382,7 +2412,7 @@
     $('mergeOverlay').classList.remove('active'); $('mergeProg').classList.remove('show');
     mergeFiles = [];
     if (document.body.classList.contains('coach-mode')) setMode('video');
-    await openVideo(r.path);
+    if (!await openVideo(r.path)) return;
     if (!clips.length) (r.parts || []).forEach((p) => addClip(p.name, p.start, p.end, null));
     renderClips(); flushProjectSave();
     dock.classList.remove('collapsed'); fitVideoBox(); // здесь журнал нужен сразу: в нём части склейки
@@ -2433,8 +2463,7 @@
         // видео переместили или переименовали — привязываем разбор к новому файлу
         const newPath = await window.api.selectVideo();
         if (!newPath) return;
-        const data = await window.api.readProjectFile({ file: p.file });
-        if (data) openVideo(newPath, data, p.file);
+        await openVideo(newPath, null, p.file);
       };
       frag.appendChild(item);
     });
@@ -5618,7 +5647,7 @@
   $('updBtn').addEventListener('click', async () => {
     if (updS.state === 'manual') { await window.api.updateInstall(); toast('Скачивается ' + updS.version + ' — откройте файл и перетащите xVision в «Программы»'); return; }
     if (updS.state !== 'ready') return;
-    try { flushProjectSave(true); } catch (e) {}
+    if (!flushProjectSave(true)) return;
     $('updBtnText').textContent = 'Перезапуск…';
     await window.api.updateInstall();
   });
@@ -5773,7 +5802,7 @@
     if (gpuState && !on && gpuState.byArg && !gpuState.saved) { toast(t('gpu_by_arg')); }
     if (gpuState && (gpuState.byArg || gpuState.saved) === on) return;
     await window.api.gpuSafeSet(on); await updateGpuButtons();
-    if (confirm(t('gpu_restart_q'))) window.api.appRelaunch();
+    if (confirm(t('gpu_restart_q')) && flushProjectSave(true)) window.api.appRelaunch();
   }
   $('gpuOnBtn').addEventListener('click', () => setGpuSafe(false));
   $('gpuOffBtn').addEventListener('click', () => setGpuSafe(true));
@@ -5785,6 +5814,7 @@
     const folder = await window.api.selectProjectsFolder();
     if (!folder) return;
     appSettings.projectsFolder = folder;
+    if (projectLoaded) flushProjectSave();
     updateProjectsFolderDisplay();
     saveAppSettings();
     renderProjectList();
@@ -6259,7 +6289,7 @@
     setTimeout(() => { if (el !== edEl || !ed) el.remove(); }, 200);
     ed = null;
     renderClips(); redraw();
-    if (save) { flushProjectSave(); toast(te('Клип сохранён', 'Clip saved')); }
+    if (save && await flushProjectSave()) toast(te('Клип сохранён', 'Clip saved'));
   }
   // записать копию в клип
   function edApply() {
