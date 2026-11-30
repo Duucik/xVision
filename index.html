@@ -1533,6 +1533,7 @@
   </div>
 </div>
 
+<script src="vk-links.js"></script>
 <script src="vendor/hls.min.js"></script>
 <script>
 (function () {
@@ -2241,20 +2242,25 @@
     await openVideo(r.vod);
   });
   // окно подключения
+  for (const field of [$('liveInput'), linkInput]) {
+    field.addEventListener('input', event => {
+      if (event.inputType === 'insertFromPaste') field.value = vkLinks.fromClipboard(field.value);
+    });
+  }
   let liveBusy = false;
   function openLive() {
     $('liveErr').classList.remove('show'); if (!liveBusy) $('liveProg').classList.remove('show');
     $('liveOverlay').classList.add('active');
     setTimeout(() => $('liveInput').focus(), 30);
-    if (!$('liveInput').value && navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then((tx) => { tx = (tx || '').trim(); if (/^https?:\/\/\S+$/.test(tx) && !$('liveInput').value) $('liveInput').value = tx; }).catch(() => {});
+    if (!$('liveInput').value && navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then((tx) => { tx = vkLinks.fromClipboard(tx); if (/^https?:\/\/\S+$/.test(tx) && !$('liveInput').value) $('liveInput').value = tx; }).catch(() => {});
   }
   $('homeLiveBtn').addEventListener('click', openLive);
   $('liveCancelBtn').addEventListener('click', () => { if (!liveBusy) $('liveOverlay').classList.remove('active'); });
-  $('livePasteBtn').addEventListener('click', async () => { try { $('liveInput').value = (await navigator.clipboard.readText()).trim(); } catch (e) {} });
+  $('livePasteBtn').addEventListener('click', async () => { try { $('liveInput').value = vkLinks.fromClipboard(await navigator.clipboard.readText()); } catch (e) {} });
   $('liveInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('liveStartBtn').click(); } });
   $('liveStartBtn').addEventListener('click', async () => {
     if (liveBusy) return;
-    const url = $('liveInput').value.trim();
+    const url = $('liveInput').value = vkLinks.fromClipboard($('liveInput').value);
     if (!url) { $('liveInput').focus(); return; }
     liveBusy = true; $('liveStartBtn').disabled = true;
     $('liveErr').classList.remove('show');
@@ -5870,7 +5876,7 @@
     opts = opts || {};
     if (linkBusy) { linkOverlay.classList.add('active'); return; }
     linkRelink = opts.relink || null;
-    linkInput.value = url || '';
+    linkInput.value = vkLinks.fromClipboard(url);
     resetLinkUI();
     linkOverlay.classList.add('active');
     if (opts.autostart && url) { startLinkDownload(); return; }
@@ -5878,7 +5884,7 @@
     if (!url && navigator.clipboard && navigator.clipboard.readText) {
       // тренер уже скопировал ссылку — подставляем её сами, остаётся нажать Enter
       navigator.clipboard.readText().then((tx) => {
-        tx = (tx || '').trim();
+        tx = vkLinks.fromClipboard(tx);
         if (/^https?:\/\/\S+$/i.test(tx) && !linkInput.value && linkOverlay.classList.contains('active')) { linkInput.value = tx; linkInput.select(); toast(t('link_clip')); }
       }).catch(() => {});
     }
@@ -5909,13 +5915,13 @@
   }
   async function startLinkDownload() {
     if (linkBusy) return;
-    const url = linkInput.value.trim();
+    const url = linkInput.value = vkLinks.fromClipboard(linkInput.value);
     linkErr.classList.remove('show'); linkCookies.classList.remove('attn');
     if (!/^https?:\/\/\S+$/i.test(url)) { showLinkError('url'); return; }
     saveJSON(LS_LINK, { quality: linkQuality.value, cookies: linkCookies.value });
     if (!linkRelink) { // этот матч уже скачивали и файл на месте — открываем сразу, без повторной загрузки
       try {
-        const norm = (u) => String(u || '').trim().replace(/\/+$/, '');
+        const norm = (u) => (vkLinks.parse(u).loader || String(u || '').trim()).replace(/\/+$/, '');
         const list = await window.api.listProjects({ projectsFolder: appSettings.projectsFolder });
         const hit = (list || []).find((p) => p.exists && p.sourceUrl && norm(p.sourceUrl) === norm(url));
         if (hit) { linkOverlay.classList.remove('active'); toast(t('link_already')); openVideo(hit.videoPath); return; }
@@ -5959,7 +5965,7 @@
   linkPasteBtn.addEventListener('click', async () => {
     try {
       const txt = (await navigator.clipboard.readText() || '').trim();
-      if (txt) { linkInput.value = txt; linkErr.classList.remove('show'); linkInput.focus(); }
+      if (txt) { linkInput.value = vkLinks.fromClipboard(txt); linkErr.classList.remove('show'); linkInput.focus(); }
     } catch (e) { toast(t('link_paste_fail'), true); }
   });
   linkBtn.addEventListener('click', () => openLink(''));

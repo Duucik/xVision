@@ -8,6 +8,7 @@ const { spawn } = require('child_process');
 const downloader = require('./downloader');
 const live = require('./live');
 const vkdvr = require('./vkdvr');
+const vkLinks = require('./vk-links');
 const http = require('http');
 const freezeLib = require('./freeze');
 const ai = require('./ai');
@@ -745,11 +746,12 @@ ipcMain.handle('download-video', async (event, { url, quality, cookiesBrowser, o
   const state = { proc: null, cancelled: false };
   currentDownload = state;
   try {
+    const match = vkLinks.parse(url);
     const res = await downloader.downloadVideo({
       binDir: loaderBinDir(),
       loader: loaderOpts(),
       ffmpegPath,
-      url: String(url || '').trim(),
+      url: match.loader || match.text,
       quality: quality || 'best',
       outDir: outDir || settings.downloadsFolder || defaultDownloadsFolder(),
       cookiesBrowser: cookiesBrowser || '',
@@ -779,14 +781,6 @@ ipcMain.handle('download-cancel', async () => {
 // (live.js). Окно показывает эту запись плеером HLS через маленький локальный сервер: можно отматывать назад и
 // возвращаться в эфир. Выгрузка клипов, ИИ и стоп-кадры работают с той же записью (vod.m3u8).
 let liveSess = null, liveMeta = null;
-function liveNormUrl(u) {
-  u = String(u || '').trim();
-  // vk.ru/live-123_456, vkvideo.ru/live-… → vk.com/video-123_456 (так ссылку понимает загрузчик)
-  const m = /^(?:https?:\/\/)?(?:www\.|m\.)?(?:vk\.(?:com|ru)|vkvideo\.ru)\/(?:live|video)(-?\d+_\d+)/i.exec(u);
-  if (m) return 'https://vk.com/video' + m[1];
-  if (!/^https?:\/\//i.test(u) && /^[\w.-]+\.[a-z]{2,}\//i.test(u)) return 'https://' + u;
-  return u;
-}
 function liveSafe(name) { return String(name || 'Трансляция').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Трансляция'; }
 // YouTube теперь требует движок JavaScript для разбора страницы. Его роль может сыграть сама программа (Electron = Node.js).
 let ytUseJs = false;
@@ -904,7 +898,9 @@ async function liveBegin(opts, dir, meta, first) {
 ipcMain.handle('live-start', async (event, opts) => {
   if (liveSess && !['stopped', 'error', 'ended'].includes(liveSess.state)) return { ok: false, kind: 'busy', error: 'Уже идёт запись другой трансляции — сначала завершите её.' };
   if (currentDownload) return { ok: false, kind: 'busy', error: 'Сейчас идёт загрузка видео по ссылке — дождитесь её конца.' };
-  const url = liveNormUrl(opts && opts.url);
+  const match = vkLinks.parse(opts && opts.url);
+  if (match.missingVideo) return { ok: false, kind: 'url', error: 'Откройте сам матч в VK Видео и нажмите «Поделиться» → «Скопировать ссылку». В текущей ссылке не указан матч.' };
+  const url = match.loader || match.text;
   if (!/^https?:\/\//i.test(url)) return { ok: false, kind: 'url', error: 'Это не похоже на ссылку. Вставьте адрес трансляции вида https://…' };
   const send = (text) => { try { event.sender.send('live-status', { phase: 'connect', text }); } catch (e) {} };
   let bin;
@@ -936,11 +932,11 @@ ipcMain.handle('live-start', async (event, opts) => {
   // с начала эфира: у VK — проверяем, что прошлые кусочки доступны
   let fromStartNote = '';
   if (opts.fromStart) {
-    const fo = /^vk/i.test(info.extractor || '') ? vkOndemandFormat(info, opts.quality) : null;
+    const fo = /^vk$/i.test(info.extractor || '') ? vkOndemandFormat(info, opts.quality) : null;
     let ok = false;
     if (fo) { send('Проверяю запись эфира с начала…'); try { ok = (await vkdvr.probe(netText, fo.url, fo.http_headers || {})).ok; } catch (e) {} }
     if (ok) meta.dvr = { pos: 0 };
-    else if (/^vk/i.test(info.extractor || '')) return { ok: false, error: 'Не удалось получить начало эфира VK. Повторите подключение или снимите галочку «С начала трансляции», чтобы записывать с текущего момента.' };
+    else if (/^vk$/i.test(info.extractor || '')) return { ok: false, error: 'Не удалось получить начало эфира VK. Повторите подключение или снимите галочку «С начала трансляции», чтобы записывать с текущего момента.' };
     else fromStartNote = 'С начала эфира пока можно только для VK Видео — запись идёт с текущего момента.';
   }
   try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'live.json'), JSON.stringify(meta, null, 1)); } catch (e) { return { ok: false, kind: 'disk', error: 'Не удалось создать папку записи: ' + e.message }; }
@@ -952,6 +948,8 @@ ipcMain.handle('live-start', async (event, opts) => {
 ipcMain.handle('live-resume', async (event, { dir, cookiesBrowser }) => {
   if (liveSess && !['stopped', 'error', 'ended'].includes(liveSess.state)) return { ok: false, kind: 'busy', error: 'Уже идёт запись другой трансляции.' };
   let meta; try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'live.json'), 'utf8')); } catch (e) { return { ok: false, error: 'Это не папка записи трансляции.' }; }
+  const match = vkLinks.parse(meta.url);
+  meta.url = match.loader || match.text;
   try { return await liveBegin({ quality: meta.quality, cookiesBrowser }, dir, meta, null); }
   catch (e) { return { ok: false, error: e.message || String(e) }; }
 });
