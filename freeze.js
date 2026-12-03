@@ -93,6 +93,12 @@ function buildFreezeGraph({ freezes, slows, clipDuration, hasAudio, hasOverlay, 
       // замедление: растягиваем время кадров; fps — ровная частота кадров (кадры повторяются, картинка не «плывёт»)
       parts.push('[vs' + i + ']trim=start=' + num(s.a) + ':end=' + num(s.b) + ',setpts=(PTS-STARTPTS)/' + s.speed.toFixed(4) +
         (fps > 1 ? ',fps=' + (Math.round(fps * 1000) / 1000) : '') + ',trim=duration=' + num(s.dur) + ',setpts=PTS-STARTPTS[v' + i + ']');
+    } else if (fps > 1) {
+      // Generate exactly the requested number of frames. Older FFmpeg builds
+      // can lose the frame rate after trim=end_frame=1 and pad only one frame.
+      const frames = Math.max(1, Math.round(s.dur * fps));
+      parts.push('[vs' + i + ']trim=start=' + num(s.t) + ',trim=end_frame=1,loop=loop=' + (frames - 1) +
+        ':size=1:start=0,settb=AVTB,setpts=N/(' + fps + '*TB)[v' + i + ']');
     } else parts.push('[vs' + i + ']trim=start=' + num(s.t) + ',setpts=PTS-STARTPTS,trim=end_frame=1,tpad=stop_mode=clone:stop_duration=' + num(s.dur) + ',trim=duration=' + num(s.dur) + ',setpts=PTS-STARTPTS[v' + i + ']');
   });
 
