@@ -1041,6 +1041,8 @@
   /* Mac: «светофор» окна слева, справа системных кнопок нет */
   html.mac .titlebar { padding-left: 84px; padding-right: 14px; }
 </style>
+<link rel="stylesheet" href="themes.css" media="screen">
+<script src="theme.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -1433,6 +1435,15 @@
       <div class="lang-switch">
         <button type="button" class="lang-btn" id="langRuBtn">Русский</button>
         <button type="button" class="lang-btn" id="langEnBtn">English</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title" id="themeTitle" data-i18n="settings_theme">Тема интерфейса</div>
+      <div class="theme-switch" role="group" aria-labelledby="themeTitle">
+        <button type="button" class="lang-btn" data-ui-theme="dark" data-i18n="theme_dark">Основная (тёмная)</button>
+        <button type="button" class="lang-btn" data-ui-theme="light" data-i18n="theme_light">Светлая</button>
+        <button type="button" class="lang-btn" data-ui-theme="evening" data-i18n="theme_evening">Вечерняя</button>
       </div>
     </div>
 
@@ -1832,6 +1843,7 @@
       save_pending: 'Сохраняется…', save_failed: 'Разбор не сохранён', save_retry: 'Повторить', saved_at: 'Сохранено в', mute: 'Звук', volume: 'Громкость', speed: 'Скорость', play_pause: 'Пауза / воспроизведение',
       selected_range: 'Выбрано',
       settings_title: 'Настройки', settings_language: 'Язык',
+      settings_theme: 'Тема интерфейса', theme_dark: 'Основная (тёмная)', theme_light: 'Светлая', theme_evening: 'Вечерняя',
       settings_projects_folder: 'Папка для сохранения проектов',
       settings_projects_folder_hint: 'Сюда сохраняется прогресс разметки (клипы, рисунки) для каждого видео — при повторном открытии того же файла всё восстановится само.',
       settings_change: 'Изменить', settings_hotkeys: 'Горячие клавиши',
@@ -1982,6 +1994,7 @@
       save_pending: 'Saving…', save_failed: 'Project not saved', save_retry: 'Retry', saved_at: 'Saved at', mute: 'Sound', volume: 'Volume', speed: 'Speed', play_pause: 'Play / pause',
       selected_range: 'Selected',
       settings_title: 'Settings', settings_language: 'Language',
+      settings_theme: 'Interface theme', theme_dark: 'Default (dark)', theme_light: 'Light', theme_evening: 'Evening',
       settings_projects_folder: 'Projects save folder',
       settings_projects_folder_hint: 'This is where clip and drawing progress is saved for each video — reopening the same file restores everything automatically.',
       settings_change: 'Change', settings_hotkeys: 'Hotkeys',
@@ -5580,6 +5593,18 @@
     projectsFolderPath.textContent = appSettings.projectsFolder || '—';
     projectsFolderPath.title = appSettings.projectsFolder || '';
   }
+  for (const button of document.querySelectorAll('[data-ui-theme]')) {
+    button.addEventListener('click', async () => {
+      appSettings.theme = button.dataset.uiTheme;
+      try {
+        const saved = await window.api.saveSettings(appSettings);
+        if (!saved?.ok) throw new Error(saved?.error);
+      } catch {
+        appSettings.theme = document.documentElement.dataset.theme;
+        toast(te('Не удалось сохранить тему.', 'Could not save the theme.'), true);
+      }
+    });
+  }
   langRuBtn.addEventListener('click', () => { applyLanguage('ru'); saveAppSettings(); });
   // ---------- ключ: предупреждение о сроке и сведения в настройках ----------
   const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c; };
@@ -7869,6 +7894,10 @@
   // Сама Тренерская — coach.html во фрейме на весь экран под шапкой. Масштаб у всего окна общий
   // (его задаёт программа под размер экрана, Ctrl+/Ctrl−/Ctrl 0 меняют его в любом разделе).
   let coachLayer = null, coachFrame = null;
+  function sendCoachTheme() {
+    coachFrame?.contentWindow?.postMessage({ type: 'coach-theme', theme: document.documentElement.dataset.theme }, '*');
+  }
+  window.api.onUiTheme?.(sendCoachTheme);
   function fitCoachFrame() {
     if (!coachFrame) return;
     try { coachFrame.contentWindow.postMessage({ type: 'coach-shown' }, '*'); } catch (e) {}
@@ -7879,6 +7908,7 @@
       coachLayer = document.createElement('div');
       coachLayer.className = 'coach-layer';
       coachFrame = document.createElement('iframe');
+      coachFrame.addEventListener('load', sendCoachTheme);
       coachFrame.src = 'coach.html';
       coachFrame.title = 'Тренерская';
       coachLayer.appendChild(coachFrame);

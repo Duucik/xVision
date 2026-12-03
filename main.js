@@ -370,19 +370,31 @@ ipcMain.handle('update-install', () => {
   return true;
 });
 
+const themeChrome = {
+  dark: { color: '#0E0E10', symbolColor: '#D9D9D6' },
+  light: { color: '#FAF9F7', symbolColor: '#29272A' },
+  evening: { color: '#292421', symbolColor: '#E4D7C8' }
+};
+let uiTheme = 'dark';
+function normalizeTheme(value) {
+  return value === 'light' || value === 'evening' ? value : 'dark';
+}
+ipcMain.on('get-ui-theme', event => { event.returnValue = uiTheme; });
+
 function createWindow() {
+  uiTheme = normalizeTheme(readSettings().theme);
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 900,
     minHeight: 600,
-    backgroundColor: '#131315',
+    backgroundColor: themeChrome[uiTheme].color,
     title: 'xVision',
     show: false, // показываем уже развёрнутым на весь экран
     // собственная шапка в стиле приложения; кнопки окна (свернуть/закрыть) остаются системными, но в цвет шапки
     titleBarStyle: 'hidden',
     // Windows: кнопки окна справа, в цвет шапки; Mac: «светофор» слева
-    ...(IS_MAC ? { trafficLightPosition: { x: 14, y: 15 } } : { titleBarOverlay: { color: '#0E0E10', symbolColor: '#D9D9D6', height: 44 } }),
+    ...(IS_MAC ? { trafficLightPosition: { x: 14, y: 15 } } : { titleBarOverlay: { ...themeChrome[uiTheme], height: 44 } }),
     icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
@@ -443,7 +455,7 @@ function applyUiZoom(win, announce) {
   const f = Math.round(Math.min(2.2, Math.max(0.6, uiAutoZoom(win) * uiUserZoom)) * 100) / 100;
   try { win.webContents.setZoomFactor(f); } catch (e) {}
   // системные кнопки окна (свернуть/закрыть) — той же высоты, что и шапка
-  try { if (win.setTitleBarOverlay) win.setTitleBarOverlay({ color: '#0E0E10', symbolColor: '#D9D9D6', height: Math.round(44 * f) }); } catch (e) {}
+  try { if (win.setTitleBarOverlay) win.setTitleBarOverlay({ ...themeChrome[uiTheme], height: Math.round(44 * f) }); } catch (e) {}
   if (announce) { try { win.webContents.send('ui-zoom', { factor: f, user: uiUserZoom }); } catch (e) {} }
 }
 function hookUiZoom(win) {
@@ -489,9 +501,9 @@ app.on('window-all-closed', () => {
 function settingsPath() { return path.join(app.getPath('userData'), 'settings.json'); }
 function defaultProjectsFolder() { return path.join(app.getPath('userData'), 'projects'); }
 function defaultDownloadsFolder() { return path.join(app.getPath('videos'), 'xVision'); }
-function defaultSettings() { return { language: 'ru', projectsFolder: defaultProjectsFolder(), downloadsFolder: defaultDownloadsFolder() }; }
+function defaultSettings() { return { language: 'ru', theme: 'dark', projectsFolder: defaultProjectsFolder(), downloadsFolder: defaultDownloadsFolder() }; }
 
-ipcMain.handle('get-settings', async () => {
+function readSettings() {
   try {
     const raw = fs.readFileSync(settingsPath(), 'utf-8');
     const saved = JSON.parse(raw);
@@ -499,7 +511,8 @@ ipcMain.handle('get-settings', async () => {
   } catch (e) {
     return defaultSettings();
   }
-});
+}
+ipcMain.handle('get-settings', readSettings);
 
 // Настройка «Нейросеть»: auto — видеокарта с проверкой, cpu — только процессор (для компьютеров без видеокарты)
 function aiDevicePref() {
@@ -529,6 +542,15 @@ ipcMain.handle('save-settings', async (event, settings) => {
     }
     fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
     fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf-8');
+    const theme = normalizeTheme(settings.theme);
+    if (uiTheme !== theme) {
+      uiTheme = theme;
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (win) {
+        applyUiZoom(win);
+        win.webContents.send('ui-theme', theme);
+      }
+    }
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e.message || String(e) };

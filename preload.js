@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.removeAllListeners('export-progress');
     ipcRenderer.on('export-progress', (event, msg) => callback(msg));
   },
+  getUiTheme: () => ipcRenderer.sendSync('get-ui-theme'),
+  onUiTheme: callback => { ipcRenderer.on('ui-theme', (_event, theme) => callback(theme)); },
   getSettings: () => ipcRenderer.invoke('get-settings'),
   onUiZoom: (callback) => {
     ipcRenderer.removeAllListeners('ui-zoom');
