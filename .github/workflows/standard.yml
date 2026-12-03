@@ -1,0 +1,56 @@
+name: Обычная xVision
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: win, arch: x64 }
+          - { os: macos-15, target: mac, arch: arm64 }
+          - { os: macos-15-intel, target: mac, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - run: node build/standard.cjs
+      - run: npm install --no-audit --no-fund
+      - run: node prepare-build.js
+      - if: runner.os == 'macOS'
+        run: npm install --no-save --no-audit --no-fund electron-builder@26.18.0
+      - run: npx electron-builder --${{ matrix.target }} --${{ matrix.arch }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - if: runner.os == 'Windows'
+        run: node .github/check-build.js
+      - name: Проверка запуска и источника обновлений
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            exe="dist/win-unpacked/xVision.exe"
+            resources="dist/win-unpacked/resources"
+          else
+            app=$(find dist -name 'xVision.app' | head -1)
+            exe="$app/Contents/MacOS/xVision"
+            resources="$app/Contents/Resources"
+          fi
+          grep -q '^repo: xVision-Standard' "$resources/app-update.yml"
+          XV_SMOKE=1 "$exe" > smoke.log 2>&1 &
+          for i in {1..60}; do grep -q SMOKE smoke.log && break; sleep 1; done
+          grep SMOKE smoke.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xVision-${{ matrix.target }}-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            dist/xVision-Setup-*.exe
+            dist/xVision-Setup-*.exe.blockmap
+            dist/latest.yml
+            dist/xVision-*.dmg

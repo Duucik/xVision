@@ -21,7 +21,7 @@ if (ffmpegPath && ffmpegPath.includes('app.asar') && !ffmpegPath.includes('app.a
 }
 
 // Сохраняем прежнюю папку данных (настройки и проекты), чтобы при смене названия приложения ничего не потерялось
-try { app.setPath('userData', path.join(app.getPath('appData'), 'hockey-video-analysis-itaa')); } catch (e) {}
+try { app.setPath('userData', path.join(app.getPath('appData'), require('./package.json').name)); } catch (e) {}
 
 // ---------- журнал запуска и безопасный режим отображения ----------
 // На некоторых компьютерах (новые или нестандартные видеокарты, старые драйверы) окно Electron остаётся чёрным:
@@ -275,7 +275,7 @@ ipcMain.handle('update-notes', () => changelogSections().slice(0, 6).map((s) => 
 // Новые версии выходят на GitHub тестовыми. Здесь Создатель сам решает, какая версия — «для всех»:
 // программа меняет отметки релизов на GitHub. Для этого нужен токен GitHub (вводится один раз, хранится зашифрованным).
 const GH_API = process.env.XV_GH_API || 'https://api.github.com';
-const ghRepo = () => { try { const p = require('./package.json').build.publish[0]; return p.owner + '/' + p.repo; } catch (e) { return 'Duucik/xVision'; } };
+const ghRepo = () => require('./package.json').xvReleaseRepo || 'Duucik/xVision';
 const ghTokenFile = () => path.join(app.getPath('userData'), 'gh-token.bin');
 function ghTokenGet() {
   try {
@@ -1309,7 +1309,7 @@ ipcMain.handle('coach-load', async () => {
     lib, isNew,
     builtinLogos: {
       xvision: fileToDataUrl(path.join(__dirname, 'logos', 'xvision.png')),
-      avangard: fileToDataUrl(path.join(__dirname, 'logos', 'avangard.png')),
+      ...(LIC_PRODUCT === 'itaa' ? { avangard: fileToDataUrl(path.join(__dirname, 'logos', 'avangard.png')) } : {}),
     },
   };
 });
