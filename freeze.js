@@ -4,6 +4,8 @@
 // freezes: [{ t, dur, src? }] — t в секундах от начала клипа, dur — длительность вставки.
 // Без src — стоп-кадр. С src = { a, b, speed } — повтор: в момент t вставляется отрезок клипа a–b,
 // замедленный в speed раз (0.5 — вдвое медленнее), длительностью (b − a) / speed.
+const replayTime = require('./replay-time');
+
 function normalizeFreezes(freezes, clipDuration) {
   return (Array.isArray(freezes) ? freezes : [])
     .map((f) => {
@@ -13,7 +15,10 @@ function normalizeFreezes(freezes, clipDuration) {
         const a = Math.min(Math.max(0, Number(s.a) || 0), clipDuration), b = Math.min(Math.max(0, Number(s.b) || 0), clipDuration);
         const speed = Math.min(10, Math.max(0.1, Number(s.speed) || 1)); // больше 1 бывает у повтора внутри замедленного клипа (общее замедление делается потом)
         if (b - a < 0.05) return { t, dur: 0 };
-        return { t, dur: Math.min(600, (b - a) / speed), src: { a, b, speed } };
+        const stops = (Array.isArray(s.stops) ? s.stops : []).filter(stop =>
+          stop && Number.isFinite(stop.at) && stop.at >= 0 && stop.at <= 1 && Number.isFinite(stop.dur) && stop.dur > 0);
+        const dur = Math.min(600, (b - a) / speed) + stops.reduce((sum, stop) => sum + stop.dur, 0);
+        return { t, dur, src: { a, b, speed, stops } };
       }
       return { t, dur: Math.min(60, Number(f && f.dur) || 0) };
     })
@@ -61,7 +66,14 @@ function buildFreezeGraph({ freezes, slows, clipDuration, hasAudio, hasOverlay, 
   let cursor = 0;
   fz.forEach((f) => {
     if (f.t - cursor > 0.02) pushPlay(cursor, f.t);
-    if (f.src) segs.push({ kind: 'replay', a: f.src.a, b: f.src.b, speed: f.src.speed, dur: f.dur });
+    if (f.src) {
+      const rep = { from: f.src.a, to: f.src.b, speed: f.src.speed, stops: f.src.stops };
+      for (const part of replayTime.parts(rep)) {
+        const dur = part.end - part.start;
+        if (part.stop) segs.push({ kind: 'freeze', t: part.a, dur });
+        else segs.push({ kind: 'replay', a: part.a, b: part.b, speed: rep.speed, dur });
+      }
+    }
     else segs.push({ kind: 'freeze', t: f.t, dur: f.dur });
     cursor = Math.max(cursor, f.t);
   });

@@ -767,7 +767,7 @@
   .ed-vsep { width: 1px; height: 20px; background: var(--border2); margin: 0 4px; }
   .ed-mid { flex: 1; min-height: 0; display: flex; }
   .ed-rail { width: 60px; }
-  .ed-stage { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 14px;
+  .ed-stage { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 4px;
     background: radial-gradient(ellipse at 50% 40%, #17171A, #0C0C0E 75%); }
   .ed-box { position: relative; background: #000; box-shadow: 0 10px 40px rgba(0,0,0,0.55); border-radius: 2px; overflow: hidden; }
   .ed-video, .ed-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -794,7 +794,8 @@
   .ei-sw { display: flex; flex-wrap: wrap; gap: 5px; }
   .ei-sw .swatch { width: 18px; height: 18px; }
 
-  .ed-insp { width: 290px; flex-shrink: 0; background: var(--surface); border-left: 1px solid var(--border); overflow-y: auto; padding: 14px 14px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .ed.large-frame .ed-insp, .ed.large-frame .ed-tl { display: none; }
+  .ed-insp { width: clamp(210px, 18vw, 290px); flex-shrink: 0; background: var(--surface); border-left: 1px solid var(--border); overflow-y: auto; padding: 14px 14px 20px; display: flex; flex-direction: column; gap: 14px; }
   .ei-h { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
   .ei-h .ic { color: var(--accent); }
   .ei-f { display: flex; flex-direction: column; gap: 7px; }
@@ -829,7 +830,7 @@
   .ed-time { font-variant-numeric: tabular-nums; font-weight: 600; margin-left: 6px; min-width: 110px; }
   .ed-bar-sp { flex: 1; }
   .ed-sum { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .ed-tl { flex-shrink: 0; max-height: 38vh; min-height: 150px; overflow-y: auto; overflow-x: hidden; background: #111113; border-top: 1px solid var(--border); padding: 0 0 8px; }
+  .ed-tl { flex-shrink: 0; max-height: 23vh; min-height: min(120px, 18vh); overflow-y: auto; overflow-x: hidden; background: #111113; border-top: 1px solid var(--border); padding: 0 0 8px; }
   .ed-tl-in { position: relative; user-select: none; touch-action: none; }
   .ed-row { position: absolute; left: 0; right: 0; border-bottom: 1px solid #1d1d21; }
   .ed-rlabel { position: absolute; left: 0; top: 0; bottom: 0; width: 132px; display: flex; align-items: center; gap: 7px; padding: 0 12px;
@@ -1533,6 +1534,7 @@
   </div>
 </div>
 
+<script src="replay-time.js"></script>
 <script src="vk-links.js"></script>
 <script src="vendor/hls.min.js"></script>
 <script>
@@ -3198,7 +3200,7 @@
   // сколько секунд идёт текущая пауза при просмотре клипа
   function holdElapsed() {
     if (!holdState) return 0;
-    if (holdState.rep) return clamp((video.currentTime - holdState.rep.from) / holdState.rep.speed, 0, holdState.dur);
+    if (holdState.rep) return holdState.playback?.offset || 0;
     return clamp(holdState.dur - (holdState.until - performance.now()) / 1000, 0, holdState.dur);
   }
   // Виден ли объект с началом (a, aP) и концом (e, eP) в момент tm главного плеера.
@@ -3221,7 +3223,7 @@
     (pausesByKey[key] || []).forEach((p) => {
       if (!(p.dur > 0) || !inR(p.t)) return;
       // повтор: в этот момент вставляется отрезок клипа rep.from–rep.to, замедленный в rep.speed раз
-      if (p.rep) reps.push({ t: p.t, dur: p.dur, rep: { from: p.rep.from, to: p.rep.to, speed: p.rep.speed }, badge: p.badge !== false });
+      if (p.rep) reps.push({ t: p.t, dur: p.dur, rep: structuredClone(p.rep), badge: p.badge !== false });
       else list.push({ atTime: p.t, hold: p.dur }); // паузы из редактора клипа
     });
     list.sort((a, b) => a.atTime - b.atTime);
@@ -3249,17 +3251,14 @@
   function startHold(f) {
     if (f.rep) { // повтор: прокручиваем отрезок замедленно и без звука, затем возвращаемся на кадр вставки
       holdState = { t: f.t, dur: f.dur, rep: f.rep, badge: f.badge, until: performance.now() + f.dur * 1000, muted: video.muted };
-      video.muted = true;
-      video.playbackRate = f.rep.speed;
-      video.currentTime = f.rep.from;
+      holdState.playback = replayTime.start(video, f.rep, 0);
       lastTickTime = f.t;
       holdBadge.classList.add('show');
       redraw();
       holdLoop();
       return;
     }
-    video.pause();
-    video.currentTime = f.t;
+    replayTime.pauseAt(video, f.t, true);
     holdState = { t: f.t, dur: f.dur, until: performance.now() + f.dur * 1000 };
     lastTickTime = f.t;
     holdBadge.classList.add('show');
@@ -3268,21 +3267,24 @@
   }
   function holdLoop() {
     if (!holdState) return;
+    const active = holdState;
     if (holdState.rep) {
-      const r = holdState.rep, ct = video.currentTime;
-      if (clipEnd == null || ct < r.from - 0.6 || ct > r.to + 0.6) { endHold(false); return; }
-      if (ct >= r.to - 0.02 || video.ended) { endHold(true); return; }
+      const r = holdState.rep;
+      if (clipEnd == null) { endHold(false); return; }
+      if (replayTime.tick(video, holdState.playback, performance.now())) { endHold(true); return; }
+      if (video.paused) redraw();
       holdBadge.innerHTML = ico('replay') + '<span></span>';
       holdBadge.lastChild.textContent = t('replay_badge').replace('{x}', fmtSpeed(r.speed));
-      setTimeout(holdLoop, 25);
+      setTimeout(() => { if (holdState === active) holdLoop(); }, 20);
       return;
     }
     const left = holdState.until - performance.now();
-    if (clipEnd == null || Math.abs(video.currentTime - holdState.t) > 0.5) { endHold(false); return; } // клип остановили или перемотали вручную
+    if (clipEnd == null) { endHold(false); return; } // клип остановили или перемотали вручную
     if (left <= 0) { endHold(true); return; }
     holdBadge.innerHTML = ico('pause') + '<span></span>';
     holdBadge.lastChild.textContent = t('hold_badge').replace('{s}', Math.ceil(left / 1000));
-    setTimeout(holdLoop, 100);
+    redraw();
+    setTimeout(() => { if (holdState === active) holdLoop(); }, 50);
   }
   function endHold(resume) {
     const h = holdState;
@@ -3876,7 +3878,7 @@
   // колёсико — меньше/больше (дальше от камеры игрок мельче). На старом месте остаётся «призрак».
   let posState = null, posWorking = false;
   function posVisible() {
-    const tm = holdState && holdState.rep ? holdState.t : video.currentTime;
+    const tm = holdState ? holdState.t : video.currentTime;
     return activeStrokeArray().filter((s) => s.type === 'pos' && s.erasedAt == null && shapeVisible(s, tm));
   }
   function posHit(p) {
@@ -3961,7 +3963,7 @@
     const w = canvas.width, h = canvas.height;
     ctx.clearRect(0, 0, w, h);
     // во время повтора видео идёт по отрезку, а рисунки и графика считаются от кадра вставки повтора
-    const tm = holdState && holdState.rep ? holdState.t : video.currentTime;
+    const tm = holdState ? holdState.t : video.currentTime;
     let list;
     {
       const recKey = activeRecordingKey();
@@ -4916,7 +4918,7 @@
       for (const f of fz) {
         const o = outT(f.t);
         if (to < o - 1e-6) break;
-        if (to < o + f.dur - 1e-6) return f.rep ? f.rep.from + (to - o) * f.rep.speed : f.t;
+        if (to < o + f.dur - 1e-6) return f.rep ? replayTime.locate(f.rep, to - o).source : f.t;
       }
       if (!sls.length) { let acc = 0; for (const f of fz) if (outT(f.t) + f.dur <= to + 1e-6) acc += f.dur; return cs + to - acc; }
       let lo = cs, hi = ce + 1;
@@ -4952,7 +4954,7 @@
       if (f.badge) repItems.push({ from: o, to: R(o + f.dur), speed: f.rep.speed });
       hls.forEach((hh) => {
         const a = Math.max(hh.from, f.rep.from), b = Math.min(hh.to, f.rep.to);
-        if (b > a + 1e-3) hlItems.push({ hl: hh, from: R(o + (a - f.rep.from) / f.rep.speed), to: R(o + (b - f.rep.from) / f.rep.speed) });
+        if (b > a + 1e-3) hlItems.push({ hl: hh, from: R(o + replayTime.offsetAt(f.rep, a)), to: R(o + replayTime.offsetAt(f.rep, b)) });
       });
     });
 
@@ -5070,7 +5072,7 @@
     for (const c of selected) {
       // замедленные участки собираются тем же фильтром, что и паузы (время — от начала клипа)
       clipsPayload.push({ name: c.name, start: c.start, end: c.end, overlay: await generateOverlayForClip(c),
-        freezes: freezesFor(c.id, c.start, Math.max(c.end, c.start + 0.05)).map((f) => (f.rep ? { t: f.t - c.start, dur: f.dur, src: { a: f.rep.from - c.start, b: f.rep.to - c.start, speed: f.rep.speed } } : { t: f.t - c.start, dur: f.dur })),
+        freezes: freezesFor(c.id, c.start, Math.max(c.end, c.start + 0.05)).map((f) => (f.rep ? { t: f.t - c.start, dur: f.dur, src: { a: f.rep.from - c.start, b: f.rep.to - c.start, speed: f.rep.speed, stops: f.rep.stops } } : { t: f.t - c.start, dur: f.dur })),
         slows: clipSlows(c).map((x) => ({ a: Math.max(0, x.a - c.start), b: Math.min(c.end, x.b) - c.start, speed: x.speed })),
         fps: videoFps || 0, mute: !!c.mute });
     }
@@ -6178,7 +6180,7 @@
   function eSrcAt(pos) {
     const b = pos.pause;
     if (!b) return pos.t;
-    if (b.rep) return b.rep.from + clamp(pos.p, 0, b.dur) * b.rep.speed;
+    if (b.rep) return replayTime.locate(b.rep, clamp(pos.p, 0, b.dur)).source;
     return b.t;
   }
   function eTotal() { return (ed.W1 - ed.W0) + eStretch(ed.W1) + ed.pauses.reduce((a, p) => a + p.dur, 0); }
@@ -6236,7 +6238,7 @@
     const pauses = [], pausesOut = [];
     groups.forEach((f) => {
       const p = { id: edUid(), t: f.t, dur: f.dur };
-      if (f.rep) { p.rep = { from: f.rep.from, to: f.rep.to, speed: f.rep.speed }; p.badge = f.badge !== false; }
+      if (f.rep) { p.rep = structuredClone(f.rep); p.badge = f.badge !== false; }
       if (f.t >= W0 - 1e-6 && f.t <= W1 + 1e-6) pauses.push(p); else pausesOut.push(p);
     });
     const pauseOf = (tm) => { let best = null; groups.forEach((f) => { if (!f.rep && f.t <= tm + 1e-6 && tm - f.t < 0.08) best = f; }); return best ? pauses.concat(pausesOut).find((p) => !p.rep && Math.abs(p.t - best.t) < 1e-6) : null; };
@@ -6311,7 +6313,7 @@
     const strokes = ed.strokes.map((s) => { const o = Object.assign({}, s); if (!o.atP) delete o.atP; if (!o.erasedP) delete o.erasedP; return o; });
     if (strokes.length) strokesByKey[key] = strokes; else delete strokesByKey[key];
     const pz = ed.pauses.concat(ed.pausesOut).filter((p) => p.dur > 0).map((p) => (p.rep
-      ? { t: p.t, dur: p.dur, rep: { from: p.rep.from, to: p.rep.to, speed: p.rep.speed }, badge: p.badge !== false }
+      ? { t: p.t, dur: p.dur, rep: structuredClone(p.rep), badge: p.badge !== false }
       : { t: p.t, dur: Math.round(p.dur * 100) / 100 }));
     if (pz.length) pausesByKey[key] = pz; else delete pausesByKey[key];
     if (ed.gfx.length) graphicsByKey[key] = JSON.parse(JSON.stringify(ed.gfx)); else delete graphicsByKey[key];
@@ -6355,6 +6357,7 @@
       '<div class="ed-top">' +
         '<div class="ed-title"><svg class="ic"><use href="#i-edit"/></svg><span>' + esc(te('Редактор клипа', 'Clip editor')) + '</span><span class="ed-cname"></span></div>' +
         '<div class="ed-top-r">' +
+          '<button class="tbtn" data-ed="frame" aria-pressed="false">' + esc(te('Увеличить кадр', 'Enlarge frame')) + '</button>' +
           '<button class="tbtn icon" data-ed="undo" title="' + esc(te('Отменить (Ctrl+Z)', 'Undo (Ctrl+Z)')) + '"><svg class="ic"><use href="#i-undo"/></svg></button>' +
           '<button class="tbtn icon" data-ed="redo" title="' + esc(te('Повторить (Ctrl+Y)', 'Redo (Ctrl+Y)')) + '"><svg class="ic"><use href="#i-redo"/></svg></button>' +
           '<span class="ed-vsep"></span>' +
@@ -6411,6 +6414,11 @@
       const a = b.dataset.ed;
       if (a === 'save') closeClipEditor(true);
       else if (a === 'cancel') closeClipEditor(false);
+      else if (a === 'frame') {
+        const on = edEl.classList.toggle('large-frame');
+        b.setAttribute('aria-pressed', String(on));
+        b.textContent = on ? te('Показать панели', 'Show panels') : te('Увеличить кадр', 'Enlarge frame');
+      }
       else if (a === 'undo') edUndo();
       else if (a === 'redo') edRedo();
       else if (a === 'fback') edStep(-1);
@@ -6438,7 +6446,7 @@
   }
   function edFit() {
     const st = q('.ed-stage'), box = q('.ed-box');
-    const cw = st.clientWidth - 28, ch = st.clientHeight - 28;
+    const cw = st.clientWidth - 8, ch = st.clientHeight - 8;
     if (cw <= 0 || ch <= 0) return;
     const ar = (edV.videoWidth && edV.videoHeight) ? edV.videoWidth / edV.videoHeight : (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9);
     let w = cw, h = w / ar;
@@ -6509,8 +6517,8 @@
     if (pos.pause && pos.p < pos.pause.dur - 1e-3 && (pos.p > 0 || pos.pause.t >= ed.start - 1e-3)) {
       edEnterBlock(pos.pause, pos.p);
     } else {
-      ed.frozen = null; ed.lastSrc = pos.t - 0.001;
-      edV.currentTime = pos.t;
+      ed.frozen = null; ed.lastSrc = pos.pause ? pos.t : pos.t - 0.001;
+      if (Math.abs(edV.currentTime - pos.t) > 0.5 / edFps()) edV.currentTime = pos.t;
       edV.playbackRate = eRateAt(pos.t);
       edVPlay();
     }
@@ -6520,17 +6528,13 @@
   }
   function edVPlay() { const pr = edV.play(); if (pr && pr.catch) pr.catch(() => {}); }
   // вход во вставку: пауза — кадр стоит; повтор — отрезок идёт замедленно и без звука
-  function edEnterBlock(f, p) {
+  function edEnterBlock(f, p, natural = false) {
     ed.frozen = f; ed.lastSrc = f.t;
     ed.ph = eoW(f.t) + (p || 0);
     if (f.rep) {
-      edV.muted = true;
-      edV.playbackRate = f.rep.speed;
-      edV.currentTime = f.rep.from + (p || 0) * f.rep.speed;
-      edVPlay();
+      ed.replayPlayback = replayTime.start(edV, f.rep, p || 0);
     } else {
-      edV.pause();
-      edV.currentTime = f.t;
+      replayTime.pauseAt(edV, f.t, natural);
     }
   }
   function edLeaveBlock() {
@@ -6540,12 +6544,11 @@
   }
   function edStop() {
     if (!ed) return;
-    const wasRep = ed.frozen && ed.frozen.rep;
     ed.playing = false; ed.frozen = null;
     cancelAnimationFrame(ed.raf); ed.raf = 0;
     edV.pause();
     edV.playbackRate = 1; edV.muted = edMuted();
-    if (wasRep) { const pos = eOToPos(ed.ph); edV.currentTime = eSrcAt(pos); }
+    ed.replayPlayback = null;
     if (ed.tool === 'player') edAiSchedule();
     edSetPlayIcon(); edDraw(); edUpdatePlayhead();
   }
@@ -6557,9 +6560,8 @@
       const f = ed.frozen, s = eoW(f.t);
       let done;
       if (f.rep) {
-        const ct = edV.currentTime;
-        ed.ph = s + clamp((ct - f.rep.from) / f.rep.speed, 0, f.dur);
-        done = ct >= f.rep.to - 1e-3 || edV.ended;
+        done = replayTime.tick(edV, ed.replayPlayback, now);
+        ed.ph = s + ed.replayPlayback.offset;
       } else {
         ed.ph = Math.max(ed.ph, s) + dt;
         done = ed.ph >= s + f.dur - 1e-4;
@@ -6574,7 +6576,7 @@
       const ct = edV.currentTime;
       let f = null;
       ed.pauses.forEach((p) => { if (p.t > ed.lastSrc + 1e-4 && p.t <= ct + 1e-4 && p.t >= ed.start - 1e-3 && p.t <= ed.end + 1e-3 && (!f || p.t < f.t)) f = p; });
-      if (f) edEnterBlock(f, 0);
+      if (f) edEnterBlock(f, 0, true);
       else if (ct >= ed.end - 1e-3 || edV.ended) {
         edV.pause(); edV.currentTime = ed.end; ed.lastSrc = ct;
         if (ed.slowOpen) edCloseSlow(ed.end);
@@ -6704,8 +6706,10 @@
   function edDefaultSpan(obj, kind, defLen) {
     const pos = edNowPos();
     if (pos.pause && pos.p < pos.pause.dur - 1e-3) {
-      if (kind === 'stroke') { obj.atTime = pos.pause.t; obj.atP = pos.p; obj.erasedAt = pos.pause.t; obj.erasedP = pos.pause.dur; }
-      else { obj.from = pos.pause.t; obj.fromP = pos.p; obj.to = pos.pause.t; obj.toP = pos.pause.dur; }
+      const part = pos.pause.rep && replayTime.locate(pos.pause.rep, pos.p).part;
+      const end = part?.stop ? part.end : pos.pause.dur;
+      if (kind === 'stroke') { obj.atTime = pos.pause.t; obj.atP = pos.p; obj.erasedAt = pos.pause.t; obj.erasedP = end; }
+      else { obj.from = pos.pause.t; obj.fromP = pos.p; obj.to = pos.pause.t; obj.toP = end; }
       return;
     }
     if (kind === 'stroke') { obj.atTime = pos.t; obj.atP = pos.p; obj.erasedAt = null; obj.erasedP = 0; }
@@ -7060,7 +7064,20 @@
   }
   function edAddPause(atO) {
     const pos = atO != null ? eOToPos(atO) : edNowPos();
-    if (pos.pause) { edSelect('pause', pos.pause.id); return; }
+    if (ed.playing) edStop();
+    if (pos.pause?.rep) {
+      const block = pos.pause, rep = block.rep;
+      const { source, part } = replayTime.locate(rep, pos.p);
+      if (part.stop) { edSelect('replay', block.id); return; }
+      const frame = clamp(Math.round(source * edFps()) / edFps(), rep.from, Math.max(rep.from, rep.to - 1 / edFps()));
+      const at = (frame - rep.from) / (rep.to - rep.from);
+      if ((rep.stops || []).some(s => Math.abs(s.at - at) < 1e-8)) { edSelect('replay', block.id); return; }
+      const stop = { at, dur: 0 };
+      edPush();
+      edChangeReplayStop(block, stop, 3);
+      return;
+    }
+    if (pos.pause) { edSeek(eoW(pos.pause.t) + pos.p); edSelect('pause', pos.pause.id); return; }
     const tt = clamp(pos.t, ed.start, ed.end);
     if (ed.pauses.some((p) => Math.abs(p.t - tt) < 0.1)) return;
     edPush();
@@ -7075,10 +7092,43 @@
     edUpdatePlayhead();
   }
   // длительность повтора = отрезок / скорость; объекты, что шли до конца повтора, остаются до конца
+  function edChangeReplayStop(block, stop, duration) {
+    const rep = block.rep;
+    const frame = rep.from + (rep.to - rep.from) * stop.at;
+    const start = replayTime.offsetAt(rep, frame);
+    const oldEnd = start + stop.dur;
+    const delta = duration - stop.dur;
+    for (const { obj, pk } of edAnchored(block)) {
+      const value = obj[pk] || 0;
+      if (value > start) obj[pk] = value >= oldEnd ? value + delta : Math.min(value, start + duration);
+    }
+    const stops = (rep.stops || []).filter(s => s !== stop);
+    if (duration > 0) stops.push({ at: stop.at, dur: duration });
+    rep.stops = stops.sort((a, b) => a.at - b.at);
+    block.dur = replayTime.parts(rep).at(-1).end;
+    edSelect('replay', block.id);
+    edSeek(eoW(block.t) + start);
+    edUpdateTop();
+  }
   function edSetRepDur(p, ends) {
     const old = p.dur;
-    p.dur = Math.max(0.1, (p.rep.to - p.rep.from) / p.rep.speed);
-    (ends || edAnchored(p).filter((a) => (a.obj[a.pk] || 0) >= old - 1e-3)).forEach((a) => { a.obj[a.pk] = p.dur; });
+    const rep = p.rep;
+    p.dur = replayTime.parts(rep).at(-1).end;
+    if (rep.stops?.length) {
+      const oldMotion = old - rep.stops.reduce((s, x) => s + x.dur, 0);
+      if (oldMotion > 0) {
+        const oldRep = { ...rep, from: 0, to: 1, speed: 1 / oldMotion };
+        const oldParts = replayTime.parts(oldRep), newParts = replayTime.parts(rep);
+        for (const { obj, pk } of edAnchored(p)) {
+          const value = obj[pk] || 0;
+          const index = oldParts.findIndex(part => value < part.end - 1e-8);
+          if (index < 0) { obj[pk] = p.dur; continue; }
+          const before = oldParts[index], after = newParts[index];
+          obj[pk] = after.start + (value - before.start) * (after.end - after.start) / (before.end - before.start);
+        }
+      }
+    }
+    if (!rep.stops?.length) (ends || edAnchored(p).filter((a) => (a.obj[a.pk] || 0) >= old - 1e-3)).forEach((a) => { a.obj[a.pk] = p.dur; });
   }
   // клип нельзя подрезать так, чтобы отрезок повтора оказался за его краем
   function edTrimLimits() {
@@ -7254,6 +7304,11 @@
       h += '<div class="ed-pz' + (sel ? ' sel' : '') + (outside ? ' off' : '') + '" data-k="pause" data-id="' + p.id + '" style="left:' + X(eoW(p.t)) + 'px;width:' + Math.max(8, p.dur * pps) + 'px;top:' + (py + 4) + 'px">' +
         '<span>' + p.dur.toFixed(1) + ' ' + esc(te('с', 's')) + '</span><div class="ed-edge r" data-edge="r"></div></div>';
     });
+    for (const block of reps) {
+      for (const part of replayTime.parts(block.rep).filter(x => x.stop)) {
+        h += '<div class="ed-pz" data-k="rep-stop" data-id="' + block.id + '" data-offset="' + part.start + '" style="left:' + X(eoW(block.t) + part.start) + 'px;width:' + Math.max(4, (part.end - part.start) * pps) + 'px;top:' + (py + 4) + 'px">' + esc(te('Пауза повтора', 'Replay pause')) + '</div>';
+      }
+    }
     // повторы: блок на месте вставки, его длина = отрезок / скорость
     const rpy = row('ed-rep-row', ico('replay') + esc(te('Повторы', 'Replays')), 30, reps.length ? '' : te('Кнопка «Повтор» (G) — повторить замедленно последние секунды перед курсором', '“Replay” (G) repeats the last seconds before the playhead in slow motion'));
     reps.forEach((p) => {
@@ -7355,6 +7410,12 @@
       const k = el.dataset.k;
       e.preventDefault();
       box.setPointerCapture(e.pointerId);
+      if (k === 'rep-stop') {
+        const block = edFind('replay', el.dataset.id);
+        edSelect('replay', block.id);
+        edSeek(eoW(block.t) + Number(el.dataset.offset));
+        return;
+      }
       ed.ppsLock = edPps(); // пока тянем, масштаб шкалы не меняется (иначе длинная пауза «убегает» от мыши)
       if (k === 'trim-s' || k === 'trim-e') { edPush(); drag = { mode: k, moved: false }; return; }
       if (k === 'range') { drag = { mode: 'seek' }; edSeek(o); return; }
@@ -7466,7 +7527,10 @@
     const end = (e) => {
       if (!drag) return;
       try { box.releasePointerCapture(e.pointerId); } catch (err) {}
-      if (drag.mode !== 'seek' && !drag.moved) { ed.undo.pop(); edUpdateTop(); }
+      if (drag.mode !== 'seek' && !drag.moved) {
+        ed.undo.pop(); edUpdateTop();
+        if (drag.mode === 'pmove' && drag.obj.rep) edSeek(drag.o0);
+      }
       drag = null;
       if (ed) ed.ppsLock = 0;
       if (ed) { edRenderTimeline(); edRenderInspector(); edDraw(); }
@@ -7563,6 +7627,12 @@
         '<div class="ei-row"><button class="tbtn sm" data-ei="at-after">' + esc(te('Сразу после отрезка', 'Right after the part')) + '</button><button class="tbtn sm" data-ei="at-end">' + esc(te('В конце клипа', 'At the clip end')) + '</button></div>' +
         '<div class="ei-row"><button class="tbtn sm" data-ei="at-now">' + esc(te('На текущем кадре', 'At the playhead')) + '</button></div>' +
         '<div class="ei-note">' + esc(te('Или тяните блок повтора на дорожке «Повторы».', 'Or drag the replay block on the “Replays” track.')) + '</div></div>';
+      for (const [i, stop] of (o.rep.stops || []).entries()) {
+        const offset = replayTime.offsetAt(o.rep, o.rep.from + stop.at * (o.rep.to - o.rep.from));
+        h += '<div class="ei-f"><label>' + esc(te('Пауза в повторе', 'Replay pause')) + ' · ' + fmtE(offset) +
+          ' <input type="number" class="ei-num" min="0.2" max="60" step="0.1" data-stop="' + i + '" value="' + stop.dur + '"> ' + esc(te('с', 's')) + '</label>' +
+          '<button class="tbtn sm" data-ei="remove-stop" data-stop="' + i + '">' + esc(te('Убрать паузу', 'Remove pause')) + '</button></div>';
+      }
       h += '<label class="ei-chk"><input type="checkbox" data-ei="badge"' + (o.badge !== false ? ' checked' : '') + '><span>' + esc(te('Плашка «ПОВТОР» на видео', '“REPLAY” label on the video')) + '</span></label>';
       h += '<button class="tbtn ei-del" data-ei="del">' + ico('trash') + '<span>' + esc(te('Удалить повтор', 'Delete replay')) + '</span></button>';
     } else if (k === 'stroke') {
@@ -7638,6 +7708,14 @@
     edRenderInspector(); edRenderTimeline(); edSeek(a === 'speed' ? eoW(o.t) : ed.ph); edDraw();
   }
   function edBindInspector() {
+    edEl.addEventListener('change', event => {
+      const input = event.target.closest('input[data-stop]');
+      const block = edSelObj();
+      if (!input || !block?.rep) return;
+      const value = input.valueAsNumber, stop = block.rep.stops[Number(input.dataset.stop)];
+      if (!Number.isFinite(value)) { input.value = stop.dur; return; }
+      edPush(); edChangeReplayStop(block, stop, clamp(value, 0.2, 60));
+    });
     // события панели свойств (делегирование; окно пересоздаётся при каждом открытии)
     edEl.addEventListener('click', (e) => {
       if (!ed) return;
@@ -7647,6 +7725,9 @@
       if (b.classList.contains('swatch')) { edSetColor(b.dataset.col); return; }
       const a = b.dataset.ei;
       const r = eClipO();
+      if (a === 'remove-stop' && o?.rep) {
+        edPush(); edChangeReplayStop(o, o.rep.stops[Number(b.dataset.stop)], 0); return;
+      }
       if (a === 'del') { edDeleteSel(); return; }
       if (a === 's-whole') {
         edPush(); if (ed.slowOpen) { ed.slowOpen = null; edUpdateSlowBtn(); }
@@ -7684,7 +7765,10 @@
       else if (a === 'pause-only') {
         const p = ePauseAt(k === 'stroke' ? o.atTime : o.from); if (!p) return;
         edPush();
-        if (k === 'stroke') { o.atTime = p.t; o.erasedAt = p.t; o.erasedP = p.dur; } else { o.from = p.t; o.to = p.t; o.toP = p.dur; }
+        const offset = (k === 'stroke' ? o.atP : o.fromP) || 0;
+        const part = p.rep && replayTime.locate(p.rep, offset).part;
+        const end = part?.stop ? part.end : p.dur;
+        if (k === 'stroke') { o.atTime = p.t; o.erasedAt = p.t; o.erasedP = end; } else { o.from = p.t; o.to = p.t; o.toP = end; }
       } else return;
       edRenderInspector(); edRenderTimeline(); edDraw();
     });
