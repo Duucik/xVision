@@ -47,6 +47,40 @@ jobs:
           for i in {1..60}; do grep -q SMOKE smoke.log && break; sleep 1; done
           grep SMOKE smoke.log
           if grep SMOKE smoke.log | grep -q ОШИБКА; then exit 1; fi
+      - name: Проверка совместной установки с ITAA
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $it = Resolve-Path $env:RUNNER_TEMP
+          gh release download v1.7.3 -R Duucik/xVision -p 'xVision-ITAA-Setup-1.7.3.exe' -D $it
+          if ($LASTEXITCODE) { throw 'ITAA download failed' }
+          function Install-Edition($file) {
+            $result = Start-Process -FilePath $file -ArgumentList '/S' -Wait -PassThru
+            if ($result.ExitCode) { throw "Installer exit $($result.ExitCode)" }
+          }
+          function Get-Edition($name) {
+            $key = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq $name)
+            if ($key.Count -ne 1) { throw "Expected one uninstall entry for $name" }
+            $exe = Join-Path (Split-Path ($key[0].UninstallString.Trim('"'))) "$name.exe"
+            if (!(Test-Path -LiteralPath $exe)) { throw "Missing $exe" }
+            return $exe
+          }
+          Install-Edition (Join-Path $it 'xVision-ITAA-Setup-1.7.3.exe')
+          $academy = Get-Edition 'xVision ITAA'
+          Install-Edition (Get-Item dist/xVision-Setup-*.exe).FullName
+          $standard = Get-Edition 'xVision'
+          if ((Split-Path $academy) -eq (Split-Path $standard)) { throw 'Shared install directory' }
+          if ((Get-Edition 'xVision ITAA') -ne $academy) { throw 'ITAA was replaced' }
+          $programs = [Environment]::GetFolderPath('Programs')
+          foreach ($edition in @('xVision ITAA','xVision')) {
+            if (!(Test-Path (Join-Path $programs "$edition — безопасный запуск.lnk"))) { throw "Missing shortcut for $edition" }
+          }
+          $un = Join-Path (Split-Path $standard) 'Uninstall xVision.exe'
+          Start-Process -FilePath $un -ArgumentList '/S' -Wait
+          for ($i=0; $i -lt 30 -and (Test-Path $standard); $i++) { Start-Sleep 1 }
+          if ((Test-Path $standard) -or (Get-Edition 'xVision ITAA') -ne $academy) { throw 'Uninstall isolation failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: xVision-${{ matrix.target }}-${{ matrix.arch }}
