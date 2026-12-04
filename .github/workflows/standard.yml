@@ -61,39 +61,10 @@ jobs:
             if ($result.ExitCode) { throw "Installer exit $($result.ExitCode)" }
           }
           function Get-Edition($name) {
-            $key = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -match ('^' + [regex]::Escape($name) + '(?: [0-9].*)?)
+            $key = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq $name -or $_.DisplayName -like "$name [0-9]*" })
             if ($key.Count -ne 1) { throw "Expected one uninstall entry for $name" }
             if ($key[0].UninstallString -notmatch '^"([^"]+)"') { throw "Invalid uninstall entry for $name" }
             $exe = Join-Path (Split-Path $Matches[1]) "$name.exe"
-            if (!(Test-Path -LiteralPath $exe)) { throw "Missing $exe" }
-            return $exe
-          }
-          Install-Edition (Join-Path $it 'xVision-ITAA-Setup-1.7.3.exe')
-          $academy = Get-Edition 'xVision ITAA'
-          Install-Edition (Get-Item dist/xVision-Setup-*.exe).FullName
-          $standard = Get-Edition 'xVision'
-          if ((Split-Path $academy) -eq (Split-Path $standard)) { throw 'Shared install directory' }
-          if ((Get-Edition 'xVision ITAA') -ne $academy) { throw 'ITAA was replaced' }
-          $programs = [Environment]::GetFolderPath('Programs')
-          foreach ($edition in @('xVision ITAA','xVision')) {
-            if (!(Test-Path (Join-Path $programs "$edition — безопасный запуск.lnk"))) { throw "Missing shortcut for $edition" }
-          }
-          $un = Join-Path (Split-Path $standard) 'Uninstall xVision.exe'
-          Start-Process -FilePath $un -ArgumentList '/S' -Wait
-          for ($i=0; $i -lt 30 -and (Test-Path $standard); $i++) { Start-Sleep 1 }
-          if ((Test-Path $standard) -or (Get-Edition 'xVision ITAA') -ne $academy) { throw 'Uninstall isolation failed' }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: xVision-${{ matrix.target }}-${{ matrix.arch }}
-          if-no-files-found: error
-          path: |
-            dist/xVision-Setup-*.exe
-            dist/xVision-Setup-*.exe.blockmap
-            dist/latest.yml
-            dist/xVision-*.dmg
-) })
-            if ($key.Count -ne 1) { throw "Expected one uninstall entry for $name" }
-            $exe = Join-Path (Split-Path ($key[0].UninstallString.Trim('"'))) "$name.exe"
             if (!(Test-Path -LiteralPath $exe)) { throw "Missing $exe" }
             return $exe
           }
