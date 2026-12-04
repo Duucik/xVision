@@ -48,9 +48,18 @@
   .academy-brand #brandHome .brand-logo { display: none; }
   .academy-brand #brandHome::before {
     content: ''; width: 45px; height: 24px; flex: none;
-    background: linear-gradient(113deg, transparent 32%, rgba(201,215,230,.07) 39%, rgba(250,253,255,.32) 43%, transparent 50%),
+    background:
+      linear-gradient(112deg, transparent 26%, rgba(162,186,209,.16) 38%, rgba(240,249,255,.52) 47%, rgba(255,255,255,.85) 50%, rgba(214,231,247,.25) 54%, transparent 68%) -44px center / 44px 100% no-repeat,
       url('logos/avangard.png') center / contain no-repeat;
     mask: url('logos/avangard.png') center / contain no-repeat;
+    animation: academy-chrome 4.8s ease-in-out infinite;
+  }
+  @keyframes academy-chrome {
+    0% { background-position: -44px center, center; }
+    48%, 100% { background-position: 45px center, center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .academy-brand #brandHome::before { animation: none; background-position: 2px center, center; }
   }
   .brand-title { font-family: var(--font-brand); font-weight: 800; font-size: 19px; letter-spacing: -0.01em; display: flex; align-items: baseline; line-height: 1; }
   .brand-x { color: var(--accent); }
