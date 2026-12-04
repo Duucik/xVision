@@ -45,6 +45,13 @@
   .titlebar button, .titlebar input, .titlebar .brand, .titlebar select { -webkit-app-region: no-drag; }
   .brand { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; flex-shrink: 0; }
   .brand-logo { height: 24px; width: auto; display: block; }
+  .academy-brand #brandHome .brand-logo { display: none; }
+  .academy-brand #brandHome::before {
+    content: ''; width: 45px; height: 24px; flex: none;
+    background: linear-gradient(113deg, transparent 32%, rgba(201,215,230,.07) 39%, rgba(250,253,255,.32) 43%, transparent 50%),
+      url('logos/avangard.png') center / contain no-repeat;
+    mask: url('logos/avangard.png') center / contain no-repeat;
+  }
   .brand-title { font-family: var(--font-brand); font-weight: 800; font-size: 19px; letter-spacing: -0.01em; display: flex; align-items: baseline; line-height: 1; }
   .brand-x { color: var(--accent); }
   .brand-vision { background: linear-gradient(135deg, #FFFFFF 0%, #D4D7DC 45%, #9A9EA6 100%);
@@ -1043,6 +1050,7 @@
 </style>
 <link rel="stylesheet" href="themes.css" media="screen">
 <script src="theme.js"></script>
+<script>if (window.api?.academyBrand === true) document.documentElement.classList.add('academy-brand');</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">

@@ -398,6 +398,7 @@ function createWindow() {
     icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
+      additionalArguments: ['--xvision-edition=' + LIC_PRODUCT],
       contextIsolation: true,
       nodeIntegration: false,
       // Тренерская открывается внутри главного окна (iframe coach.html) — ей тоже нужен мост window.api

@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+  academyBrand: process.argv.includes('--xvision-edition=itaa'),
   selectVideo: () => ipcRenderer.invoke('select-video'),
   selectOutputFolder: () => ipcRenderer.invoke('select-output-folder'),
   exportClips: (payload) => ipcRenderer.invoke('export-clips', payload),
