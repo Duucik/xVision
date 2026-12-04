@@ -1,5 +1,6 @@
 name: Обычная xVision
 on:
+  pull_request:
   workflow_dispatch:
   push:
     branches: [main]
@@ -45,6 +46,7 @@ jobs:
           XV_SMOKE=1 "$exe" > smoke.log 2>&1 &
           for i in {1..60}; do grep -q SMOKE smoke.log && break; sleep 1; done
           grep SMOKE smoke.log
+          if grep SMOKE smoke.log | grep -q ОШИБКА; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: xVision-${{ matrix.target }}-${{ matrix.arch }}
