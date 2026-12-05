@@ -20,8 +20,8 @@
 
 ; Первая страница: приветствие
 !macro customWelcomePage
-  !define MUI_WELCOMEPAGE_TITLE "Установка xVision ITAA"
-  !define MUI_WELCOMEPAGE_TEXT "Хоккейная видеоаналитика: нарезка клипов, теги, рисование поверх видео, ИИ-подсветка игроков, работа с трансляцией и тренерская.$\r$\n$\r$\nДальше программа обновляется сама — новые установщики скачивать не нужно.$\r$\n$\r$\nПеред установкой закройте xVision ITAA, если она открыта. Нажмите «Далее», чтобы продолжить."
+  !define MUI_WELCOMEPAGE_TITLE "Установка ${PRODUCT_NAME}"
+  !define MUI_WELCOMEPAGE_TEXT "Хоккейная видеоаналитика: нарезка клипов, теги, рисование поверх видео, ИИ-подсветка игроков, работа с трансляцией и тренерская.$\r$\n$\r$\nДальше программа обновляется сама — новые установщики скачивать не нужно.$\r$\n$\r$\nПеред установкой закройте ${PRODUCT_NAME}, если она открыта. Нажмите «Далее», чтобы продолжить."
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW xvDarkOuter
   !insertmacro MUI_PAGE_WELCOME
   ; следующая страница («Для кого установить») получает тёмное оформление при показе
@@ -106,10 +106,10 @@
 ; Последняя страница: «Запустить xVision» и «Создать ярлык на рабочем столе»
 ; Ярлык создаётся заново при каждой установке, если флажок стоит (даже если раньше его удалили вручную).
 !macro customFinishPage
-  !define MUI_FINISHPAGE_TITLE "xVision ITAA установлена"
+  !define MUI_FINISHPAGE_TITLE "${PRODUCT_NAME} установлена"
   !define MUI_FINISHPAGE_TEXT "Программа готова к работе.$\r$\nМодель ИИ (около 36 МБ) скачается сама при первой подсветке игроков."
   !define MUI_FINISHPAGE_RUN
-  !define MUI_FINISHPAGE_RUN_TEXT "Запустить xVision ITAA"
+  !define MUI_FINISHPAGE_RUN_TEXT "Запустить ${PRODUCT_NAME}"
   !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
   !define MUI_FINISHPAGE_SHOWREADME ""
   !define MUI_FINISHPAGE_SHOWREADME_TEXT "Создать ярлык на рабочем столе"
@@ -274,9 +274,9 @@
 
 ; Ярлык в меню «Пуск» для компьютеров, где окно программы остаётся чёрным: запуск без видеокарты
 !macro customInstall
-  CreateShortCut "$SMPROGRAMS\xVision ITAA — безопасный запуск.lnk" "$appExe" "--safe-gpu" "$appExe" 0 "" "" "xVision ITAA без видеокарты — если окно программы чёрное"
+  CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME} — безопасный запуск.lnk" "$appExe" "--safe-gpu" "$appExe" 0 "" "" "${PRODUCT_NAME} без видеокарты — если окно программы чёрное"
 !macroend
 
 !macro customUnInstall
-  Delete "$SMPROGRAMS\xVision ITAA — безопасный запуск.lnk"
+  Delete "$SMPROGRAMS\${PRODUCT_NAME} — безопасный запуск.lnk"
 !macroend
