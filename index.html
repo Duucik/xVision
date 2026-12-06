@@ -2244,7 +2244,7 @@
     video.currentTime = liveEdge(); video.play();
   });
   $('liveActBtn').addEventListener('click', async () => {
-    if (!liveInfo) return;
+    if (!liveInfo || liveInfo.finalizing) return;
     if ($('liveActBtn').dataset.act === 'finish') {
       if (!(await confirmDialog({ title: t('live_finish_q'), text: t('live_finish_d'), ok: t('live_finish'), cancel: t('hl_del_cancel') }))) return;
       await window.api.liveStop();
@@ -2254,12 +2254,16 @@
     if (!flushProjectSave(true)) return;
     liveInfo.finalizing = true; liveRenderUI();
     const pos = video.currentTime;
-    const r = await window.api.liveFinalize({ vod: liveInfo.vod, projectsFolder: appSettings.projectsFolder });
+    const vod = liveInfo.vod;
+    const r = await window.api.liveFinalize({ vod, projectsFolder: appSettings.projectsFolder });
     if (liveInfo) liveInfo.finalizing = false;
     exportStatus.textContent = '';
     if (!r || !r.ok) { toast(t('live_mp4_fail') + (r && r.error ? ': ' + r.error : ''), true); liveRenderUI(); return; }
-    toast(t('live_mp4_done'));
-    await openVideo(r.file);
+    toast(r.cleanupError ? te('MP4 сохранён. Не удалось удалить часть временных файлов.', 'MP4 saved. Some temporary files could not be removed.') : t('live_mp4_done'), !!r.cleanupError);
+    if (currentVideoPath !== vod) return;
+    const latest = projectData();
+    projectLoaded = false; // openVideo must not recreate the project for the removed playlist.
+    await openVideo(r.file, { ...latest, videoPath: r.file });
     pendingSeek = pos;
   });
   // запись прервалась (программу закрывали) — продолжить в ту же папку, шкала не сдвигается
