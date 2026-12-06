@@ -804,6 +804,7 @@ ipcMain.handle('download-cancel', async () => {
 // (live.js). Окно показывает эту запись плеером HLS через маленький локальный сервер: можно отматывать назад и
 // возвращаться в эфир. Выгрузка клипов, ИИ и стоп-кадры работают с той же записью (vod.m3u8).
 let liveSess = null, liveMeta = null;
+const busyRecordings = new Set();
 function liveSafe(name) { return String(name || 'Трансляция').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Трансляция'; }
 // YouTube теперь требует движок JavaScript для разбора страницы. Его роль может сыграть сама программа (Electron = Node.js).
 let ytUseJs = false;
@@ -971,10 +972,14 @@ ipcMain.handle('live-start', async (event, opts) => {
 ipcMain.handle('live-resume', async (event, { dir, cookiesBrowser }) => {
   if (liveSess && !['stopped', 'error', 'ended'].includes(liveSess.state)) return { ok: false, kind: 'busy', error: 'Уже идёт запись другой трансляции.' };
   let meta; try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'live.json'), 'utf8')); } catch (e) { return { ok: false, error: 'Это не папка записи трансляции.' }; }
+  const key = path.resolve(dir);
+  if (meta.finalized || busyRecordings.has(key)) return { ok: false, error: 'Запись уже сохраняется в MP4.' };
   const match = vkLinks.parse(meta.url);
   meta.url = match.loader || match.text;
+  busyRecordings.add(key);
   try { return await liveBegin({ quality: meta.quality, cookiesBrowser }, dir, meta, null); }
   catch (e) { return { ok: false, error: e.message || String(e) }; }
+  finally { busyRecordings.delete(key); }
 });
 ipcMain.handle('live-state', () => liveState());
 ipcMain.handle('live-stop', async () => {
@@ -984,14 +989,22 @@ ipcMain.handle('live-stop', async () => {
 });
 // склеить запись в обычный MP4 и перенести на него разбор (клипы, рисунки)
 ipcMain.handle('live-finalize', async (event, { vod, projectsFolder }) => {
-  const dir = path.dirname(vod);
+  const dir = path.resolve(path.dirname(vod));
+  if (busyRecordings.has(dir)) return { ok: false, error: 'Запись уже сохраняется.' };
+  busyRecordings.add(dir);
+  try { return await finalizeRecording(event, vod, projectsFolder, dir); }
+  catch (e) { return { ok: false, error: e.message }; }
+  finally { busyRecordings.delete(dir); }
+});
+async function finalizeRecording(event, vod, projectsFolder, dir) {
   if (liveSess && liveSess.dir === dir && !['stopped', 'error', 'ended'].includes(liveSess.state)) await liveSess.stop();
-  let meta = {}; try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'live.json'), 'utf8')); } catch (e) {}
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, 'live.json'), 'utf8'));
+  const files = live.recordingFiles(vod);
   const total = live.readPlaylist(vod).dur;
   const out = path.join(dir, liveSafe(meta.title || path.basename(dir)) + '.mp4');
   const r = await live.finalizeToMp4(ffmpegPath, vod, out, (f) => { try { event.sender.send('live-status', { phase: 'finalize', percent: Math.round(f * 100) }); } catch (e) {} }, total);
   if (!r.ok) return r;
-  try { // разбор переезжает на MP4
+  { // разбор переезжает на MP4
     const folder = projectsFolder || defaultProjectsFolder();
     const oldF = projectFileFor(folder, vod);
     if (fs.existsSync(oldF)) {
@@ -1000,10 +1013,11 @@ ipcMain.handle('live-finalize', async (event, { vod, projectsFolder }) => {
       fs.unlinkSync(oldF);
     }
     meta.finalized = out; fs.writeFileSync(path.join(dir, 'live.json'), JSON.stringify(meta, null, 1));
-  } catch (e) {}
+  }
   if (liveSess && liveSess.dir === dir) { liveSess = null; liveMeta = null; }
-  return { ok: true, file: out };
-});
+  const cleanupError = await live.clearRecordingFiles(dir, files);
+  return { ok: true, file: out, cleanupError };
+}
 
 // маленький сервер для плеера HLS (только этот компьютер, только папки записей)
 let hlsSrv = null, hlsPort = 0;

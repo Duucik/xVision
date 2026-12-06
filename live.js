@@ -197,24 +197,63 @@ class LiveSession extends EventEmitter {
   }
 }
 
+// Snapshot only recorder-owned files represented in the final VOD.
+function recordingFiles(vod) {
+  const dir = path.dirname(vod);
+  const playlist = readPlaylist(vod);
+  if (path.basename(vod) !== 'vod.m3u8' || !playlist.ended || !playlist.items.length)
+    throw new Error('Плейлист записи не готов.');
+  const segments = new Set();
+  const parts = new Set();
+  for (const { f } of playlist.items) {
+    const match = /^(r\d+)_\d{5,}\.ts$/.exec(f);
+    if (!match) throw new Error('Неизвестный формат сегмента записи.');
+    const stat = fs.lstatSync(path.join(dir, f));
+    if (!stat.isFile() || !stat.size) throw new Error('Повреждён сегмент ' + f);
+    segments.add(f);
+    parts.add(match[1] + '.m3u8');
+  }
+  const runs = fs.readdirSync(dir).filter(name => /^r\d+\.m3u8$/.test(name))
+    .sort((a, b) => parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10));
+  const recorded = runs.flatMap(name => readPlaylist(path.join(dir, name)).items);
+  if (recorded.length !== playlist.items.length || recorded.some((item, i) => item.f !== playlist.items[i].f || Math.abs(item.d - playlist.items[i].d) > 0.001))
+    throw new Error('Итоговый плейлист не совпадает с записью. Фрагменты сохранены.');
+  return [...segments, ...parts, 'index.m3u8', 'vod.m3u8', 'live.json'];
+}
+
+async function clearRecordingFiles(dir, files) {
+  for (const name of files) {
+    try { await fs.promises.rm(path.join(dir, name), { force: true }); }
+    catch (e) { return e.message; }
+  }
+  return '';
+}
+
 // склеить запись в один MP4 (без перекодирования)
 function finalizeToMp4(ffmpeg, vodPlaylist, outFile, onProgress, totalSec) {
   return new Promise((resolve) => {
     const tmp = outFile + '.part.mp4';
-    const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', vodPlaylist, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', tmp];
+    const args = ['-hide_banner', '-loglevel', 'error', '-xerror', '-y', '-i', vodPlaylist, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', tmp];
     let proc; try { proc = spawn(ffmpeg, args, { windowsHide: true }); } catch (e) { return resolve({ ok: false, error: e.message }); }
-    let err = '', buf = '';
+    let err = '', buf = '', writtenSec = 0;
     proc.stderr.on('data', (d) => { err = (err + d).slice(-1500); });
     proc.stdout.on('data', (d) => {
       buf += d; const lines = buf.split('\n'); buf = lines.pop();
-      lines.forEach((l) => { const m = /^out_time_ms=(\d+)/.exec(l); if (m && totalSec && onProgress) onProgress(Math.min(1, Number(m[1]) / 1e6 / totalSec)); });
+      for (const line of lines) {
+        const match = /^out_time_ms=(\d+)/.exec(line);
+        if (!match) continue;
+        writtenSec = Math.max(writtenSec, Number(match[1]) / 1e6);
+        if (totalSec && onProgress) onProgress(Math.min(1, writtenSec / totalSec));
+      }
     });
+    proc.on('error', e => resolve({ ok: false, error: e.message }));
     proc.on('close', (code) => {
-      if (code === 0) { try { fs.renameSync(tmp, outFile); return resolve({ ok: true, file: outFile }); } catch (e) { return resolve({ ok: false, error: e.message }); } }
+      if (code === 0 && writtenSec + 0.5 < totalSec) err = 'Длительность MP4 меньше длительности записи. Фрагменты сохранены.';
+      else if (code === 0) { try { fs.renameSync(tmp, outFile); return resolve({ ok: true, file: outFile }); } catch (e) { return resolve({ ok: false, error: e.message }); } }
       try { fs.unlinkSync(tmp); } catch (e) {}
       resolve({ ok: false, error: err.trim().split('\n').pop() || 'ffmpeg: код ' + code });
     });
   });
 }
 
-module.exports = { LiveSession, finalizeToMp4, readPlaylist, composePlaylist, liveFormat, killTree, SEG };
+module.exports = { LiveSession, recordingFiles, clearRecordingFiles, finalizeToMp4, readPlaylist, composePlaylist, liveFormat, killTree, SEG };
