@@ -59,6 +59,10 @@ jobs:
         if: steps.v.outputs.skip == '0'
         run: npm install --no-audit --no-fund
 
+      - name: Проверка записи и экспорта
+        if: steps.v.outputs.skip == '0'
+        run: npm test
+
       - name: Подготовка (загрузчик видео, нейросети, библиотеки)
         if: steps.v.outputs.skip == '0'
         run: node prepare-build.js
@@ -110,6 +114,8 @@ jobs:
           node-version: 20
       - name: Установка модулей
         run: npm install --no-audit --no-fund
+      - name: Проверка записи и экспорта
+        run: npm test
       - name: Подготовка (загрузчик видео, нейросети)
         run: node prepare-build.js
       - name: Сборщик для Mac
