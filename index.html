@@ -2624,6 +2624,23 @@
     video.currentTime = clamp(video.currentTime + delta, 0, duration);
     clipEnd = null;
   }
+  function bindTrackpadSeek(surface, canSeek, seek) {
+    if (!document.documentElement.classList.contains('mac')) return;
+    let pending = 0, frame = 0;
+    surface.addEventListener('wheel', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !e.deltaX ||
+          Math.abs(e.deltaX) <= Math.abs(e.deltaY) || !canSeek()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const pixels = e.deltaX * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? surface.clientWidth : 1);
+      pending += pixels / 100;
+      if (!frame) frame = requestAnimationFrame(() => {
+        const delta = pending; pending = frame = 0;
+        if (surface.isConnected && canSeek()) seek(delta);
+      });
+    }, { capture: true, passive: false });
+  }
+  bindTrackpadSeek($('videoBox'), () => duration > 0 && !holdState && !drawPending && !isDrawing && !sliderDragging, seekBy);
   function stepFrame(dir) { video.pause(); seekBy(dir * FRAME); }
   back2Btn.addEventListener('click', () => seekBy(-2));
   fwd2Btn.addEventListener('click', () => seekBy(2));
@@ -6487,6 +6504,7 @@
     edBindCanvas();
     edBindTimeline();
     edBindInspector();
+    bindTrackpadSeek(q('.ed-box'), () => !!ed && !ed.ai?.busy, delta => edSeek(ed.ph + delta));
     new ResizeObserver(() => { if (ed) { edFit(); edRenderTimeline(); } }).observe(q('.ed-stage'));
     new ResizeObserver(() => { if (ed) edRenderTimeline(); }).observe(q('.ed-tl'));
   }
@@ -7951,7 +7969,7 @@
   window.addEventListener('resize', fitCoachFrame);
   // Запросы Тренерской к программе через главное окно (если мост во фрейм не попал). Только от фрейма Тренерской
   // и только её функции.
-  const COACH_API = ['coachLoad', 'coachSave', 'coachPdf', 'coachPrint', 'coachSavePng', 'coachExport', 'coachShowFile', 'coachFindOld', 'coachVideoAdd', 'coachVideoPath', 'coachOpenUrl'];
+  const COACH_API = ['coachLoad', 'coachSave', 'coachPdf', 'coachPrint', 'coachSavePng', 'coachExport', 'coachOpenPack', 'coachShowFile', 'coachFindOld', 'coachVideoAdd', 'coachVideoPath', 'coachOpenUrl'];
   window.addEventListener('message', async (e) => {
     const d = e.data;
     if (!d || d.type !== 'coach-api' || !coachFrame || e.source !== coachFrame.contentWindow) return;

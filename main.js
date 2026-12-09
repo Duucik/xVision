@@ -1431,8 +1431,30 @@ ipcMain.handle('coach-save-png', async (event, { dataUrl, name }) => {
     return { ok: true, path: res.filePath };
   } catch (e) { return { ok: false, error: e.message || String(e) }; }
 });
-ipcMain.handle('coach-export', async (event, { json, name }) => {
+ipcMain.handle('coach-export', async (event, { json, name, wholeLibrary }) => {
   const win = BrowserWindow.fromWebContents(event.sender);
+  const pack = JSON.parse(json);
+  const videos = wholeLibrary ? [...new Set(pack.exercises.map(ex => ex.video?.file).filter(Boolean))] : [];
+  if (videos.length) {
+    const pick = await dialog.showOpenDialog(win, { title: 'Куда выгрузить библиотеку вместе с видео?', properties: ['openDirectory', 'createDirectory'] });
+    if (pick.canceled) return { ok: false, canceled: true };
+    let folder;
+    try {
+      folder = await fs.promises.mkdtemp(path.join(pick.filePaths[0], 'Библиотека xVision-'));
+      await fs.promises.mkdir(path.join(folder, 'videos'));
+      for (const file of videos) {
+        if (!validCoachVideo(file)) throw new Error('Некорректное имя видео упражнения.');
+        await fs.promises.copyFile(path.join(coachDir(), 'videos', file), path.join(folder, 'videos', file));
+      }
+      pack.bundledVideos = true;
+      const manifest = path.join(folder, 'Библиотека.xvcoach');
+      await fs.promises.writeFile(manifest, JSON.stringify(pack));
+      return { ok: true, path: manifest, folder: true };
+    } catch (e) {
+      if (folder) await fs.promises.rm(folder, { recursive: true, force: true });
+      return { ok: false, error: e.message };
+    }
+  }
   const res = await dialog.showSaveDialog(win, {
     title: 'Экспорт из Тренерской', defaultPath: path.join(app.getPath('documents'), coachSafeName(name, 'Тренерская') + '.xvcoach'),
     filters: [{ name: 'Тренерская xVision', extensions: ['xvcoach'] }],
@@ -1444,6 +1466,29 @@ ipcMain.handle('coach-export', async (event, { json, name }) => {
 ipcMain.handle('coach-show-file', async (event, p) => { try { shell.showItemInFolder(p); } catch (e) {} return { ok: true }; });
 // Видео-пример к упражнению: файл копируется в библиотеку Тренерской (coach\videos) — не пропадёт, если оригинал удалят
 const COACH_VIDEO_EXT = /\.(mp4|m4v|mov|webm|mkv)$/i;
+function validCoachVideo(file) {
+  return typeof file === 'string' && /^[a-f0-9]{12}\.(mp4|m4v|mov|webm|mkv)$/i.test(file);
+}
+ipcMain.handle('coach-open-pack', async event => {
+  const pick = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { title: 'Выберите файл Тренерской', properties: ['openFile'], filters: [{ name: 'Тренерская', extensions: ['xvcoach', 'json'] }] });
+  if (pick.canceled) return null;
+  const manifest = pick.filePaths[0];
+  const pack = JSON.parse(await fs.promises.readFile(manifest, 'utf8'));
+  const sources = {};
+  if (pack.bundledVideos) {
+    const dir = path.join(path.dirname(manifest), 'videos');
+    if (!(await fs.promises.lstat(dir)).isDirectory()) throw new Error('Перенесите папку библиотеки целиком, вместе с videos.');
+    for (const ex of pack.exercises) {
+      const file = ex.video?.file;
+      if (!file) continue;
+      if (!validCoachVideo(file)) throw new Error('Некорректное имя видео упражнения.');
+      const src = path.join(dir, file);
+      if (!(await fs.promises.lstat(src)).isFile()) throw new Error('Видео упражнения отсутствует.');
+      sources[file] = src;
+    }
+  }
+  return { pack, sources };
+});
 function coachVideoCopy(src) {
   if (!COACH_VIDEO_EXT.test(src)) return { ok: false, error: 'Нужен видеофайл (mp4, mov, m4v, webm).' };
   let st; try { st = fs.statSync(src); } catch (e) { return { ok: false, error: 'Файл не найден.' }; }
