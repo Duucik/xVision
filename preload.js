@@ -95,6 +95,7 @@ contextBridge.exposeInMainWorld('api', {
   coachPdf: (payload) => ipcRenderer.invoke('coach-pdf', payload),
   coachPrint: (payload) => ipcRenderer.invoke('coach-print', payload),
   coachSavePng: (payload) => ipcRenderer.invoke('coach-save-png', payload),
+  coachOpenPack: () => ipcRenderer.invoke('coach-open-pack'),
   coachExport: (payload) => ipcRenderer.invoke('coach-export', payload),
   coachShowFile: (p) => ipcRenderer.invoke('coach-show-file', p),
   coachFindOld: () => ipcRenderer.invoke('coach-find-old'),

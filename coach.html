@@ -455,8 +455,8 @@
           <span class="tb-sp"></span>
           <span class="save-st" id="saveSt2"></span>
           <button class="btn ghost" id="logoBtn2" title="Логотип в центре площадки и в шапке печатных планов"><svg class="ic"><use href="#i-logo"/></svg>Логотип и подпись</button>
+          <button class="btn" id="exportAll" title="Выгрузить все упражнения и тренировки для переноса">Выгрузка</button>
           <button class="btn ghost" id="importBtn" title="Добавить в библиотеку готовые упражнения: файл от другого тренера или картинки уже нарисованных схем"><svg class="ic"><use href="#i-import"/></svg>Импорт упражнений</button>
-          <input type="file" id="importFile" accept=".xvcoach,.json" style="display:none" />
           <input type="file" id="importImg" accept="image/png,image/jpeg,image/webp,image/bmp" multiple style="display:none" />
         </div>
         <div class="restore-bar" id="restoreBar" style="display:none">
@@ -502,13 +502,18 @@
             <button class="btn icon" data-act="redo" title="Повторить (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg></button>
             <button class="btn icon" data-act="clear" title="Очистить площадку"><svg class="ic"><use href="#i-clear"/></svg></button>
           </span>
-          <button class="btn" id="exPng"><svg class="ic"><use href="#i-image"/></svg>PNG</button>
+          <button class="btn" id="exPng" title="Сохранить текущую площадку в PNG"><svg class="ic"><use href="#i-image"/></svg>PNG</button>
           <button class="btn" id="exPdf"><svg class="ic"><use href="#i-pdf"/></svg>Печать / PDF</button>
           <button class="btn primary" id="exSave"><svg class="ic"><use href="#i-check"/></svg>Сохранить</button>
         </div>
         <div class="ws-body">
           <aside class="rail" id="tools"></aside>
           <div class="stage">
+            <div class="row" style="padding:4px 8px;flex-wrap:wrap">
+              <label>Площадка <select class="sel" id="boardSelect" aria-label="Площадка упражнения"></select></label>
+              <button class="btn sm" id="boardAdd">+ Площадка</button>
+              <button class="btn sm" id="boardRemove">Убрать площадку</button>
+            </div>
             <div class="rink-wrap" id="rinkWrap"></div>
             <div class="under">
               <div class="seg" id="viewSeg"></div>
@@ -653,7 +658,7 @@
   // Тренерская открыта во фрейме главного окна. Если мост программы во фрейм не попал или появился позже,
   // запрос идёт через главное окно — у него мост есть всегда. Раньше в этом случае «Сохранить PDF» молча
   // открывал системную печать, а библиотека не записывалась на диск.
-  const API_NAMES = ['coachLoad', 'coachSave', 'coachPdf', 'coachPrint', 'coachSavePng', 'coachExport', 'coachShowFile', 'coachFindOld', 'coachVideoAdd', 'coachVideoPath', 'coachOpenUrl'];
+  const API_NAMES = ['coachLoad', 'coachSave', 'coachPdf', 'coachPrint', 'coachSavePng', 'coachExport', 'coachOpenPack', 'coachShowFile', 'coachFindOld', 'coachVideoAdd', 'coachVideoPath', 'coachOpenUrl'];
   const viaParent = (() => {
     let seq = 0; const wait = new Map();
     window.addEventListener('message', (e) => {
@@ -922,12 +927,16 @@
   $('newExBtn').addEventListener('click', () => openExercise(null, { back: openLibrary }));
 
   // ---------- экспорт / импорт ----------
-  async function exportPack(trainings, exercises, name) {
+  $('exportAll').onclick = () => {
+    if (!lib.exercises.length && !lib.trainings.length) return toast('Библиотека пока пуста.');
+    return exportPack(lib.trainings, lib.exercises, 'Библиотека Тренерской', true);
+  };
+  async function exportPack(trainings, exercises, name, wholeLibrary = false) {
     if (!trainings.length && !exercises.length) return;
     const pack = { type: 'xvision-coach', version: 1, exported: new Date().toISOString(), trainings: clone(trainings), exercises: clone(exercises) };
     let r;
-    try { r = await api.coachExport({ json: JSON.stringify(pack), name }); } catch (e) { r = { ok: false, error: e.message }; }
-    if (r && r.ok) toast('Файл сохранён', { linkText: 'Показать', onLink: () => api.coachShowFile(r.path) });
+    try { r = await api.coachExport({ json: JSON.stringify(pack), name, wholeLibrary }); } catch (e) { r = { ok: false, error: e.message }; }
+    if (r && r.ok) toast(r.folder ? 'Перенесите всю папку библиотеки вместе с видео.' : 'Файл сохранён', { linkText: 'Показать', onLink: () => api.coachShowFile(r.path) });
     else if (r && !r.canceled) toast('Не удалось сохранить: ' + (r.error || ''), { err: true });
   }
   // Импорт: упражнения сначала показываются списком — тренер отмечает, какие добавить в свою библиотеку.
@@ -987,7 +996,9 @@
     toast('Скрыто. Вернуться к этому можно в любой момент: «Импорт упражнений» → «Из прошлой версии программы».');
   });
   function exSame(a, b) {
-    return (a.name || '') === (b.name || '') && JSON.stringify(a.objects || []) === JSON.stringify(b.objects || []) && ((a.bg && a.bg.data) || '') === ((b.bg && b.bg.data) || '');
+    return (a.name || '') === (b.name || '') && JSON.stringify(boardsOf(a)) === JSON.stringify(boardsOf(b)) &&
+      ['category', 'age', 'minutes', 'description', 'keypoints'].every(key => a[key] === b[key]) &&
+      JSON.stringify(a.video || null) === JSON.stringify(b.video || null);
   }
   function openImport() { IMP = null; renderImport(); $('impDlg').classList.add('show'); }
   function closeImport() { $('impDlg').classList.remove('show'); IMP = null; }
@@ -1026,18 +1037,17 @@
   $('importBtn').addEventListener('click', openImport);
   $('impClose').addEventListener('click', closeImport);
   $('impBack').addEventListener('click', () => { IMP = null; renderImport(); });
-  $('impPickPack').addEventListener('click', () => $('importFile').click());
   $('impPickImg').addEventListener('click', () => $('importImg').click());
   $('impPickOld').addEventListener('click', () => scanOld(true));
-  $('importFile').addEventListener('change', async (e) => {
-    const f = e.target.files && e.target.files[0]; e.target.value = '';
-    if (!f) return;
+  $('impPickPack').addEventListener('click', async () => {
     try {
-      const pack = JSON.parse(await f.text());
+      const picked = await api.coachOpenPack();
+      if (!picked) return;
+      const { pack, sources } = picked;
       if (!pack || pack.type !== 'xvision-coach') throw new Error('это не файл Тренерской');
       const items = (pack.exercises || []).map((x) => { R.viewFor(x.view); const dup = lib.exercises.find((y) => exSame(x, y)); return { ex: x, dup: dup ? dup.id : '', on: !dup }; });
       if (!items.length && !(pack.trainings || []).length) throw new Error('в файле нет упражнений');
-      IMP = { kind: 'pack', items, trainings: pack.trainings || [] };
+      IMP = { kind: 'pack', items, trainings: pack.trainings || [], sources };
       $('impTr').checked = true;
       renderImport(); $('impDlg').classList.add('show');
     } catch (err) { toast('Не удалось открыть файл: ' + err.message, { err: true }); }
@@ -1079,8 +1089,30 @@
     fillSelect($('impCat'), CATS); $('impCat').value = 'Основная часть';
     renderImport(); $('impDlg').classList.add('show');
   });
-  $('impOk').addEventListener('click', () => {
-    if (!IMP) return;
+  $('impOk').addEventListener('click', async () => {
+    if (!IMP || IMP.copying) return;
+    if (IMP.sources && Object.keys(IMP.sources).length) {
+      const job = IMP;
+      job.copying = true;
+      try {
+        const needed = new Set($('impTr').checked ? job.trainings.flatMap(t => t.items.map(i => i.exId)) : []);
+        const copied = job.copied || (job.copied = new Map());
+        for (const item of job.items) {
+          if (!item.on && (item.dup || !needed.has(item.ex.id))) continue;
+          const file = item.ex.video?.file;
+          if (!file || copied.has(file)) continue;
+          const r = await api.coachVideoAdd(job.sources[file]);
+          if (!r?.ok) throw new Error(r?.error || 'Не удалось перенести видео');
+          copied.set(file, r.file);
+        }
+        if (job !== IMP) return;
+        for (const item of job.items) {
+          const v = item.ex.video;
+          if (v && copied.has(v.file)) v.file = copied.get(v.file);
+        }
+      } catch (e) { toast(e.message, { err: true }); return; }
+      finally { job.copying = false; }
+    }
     const isImg = IMP.kind === 'img', isOld = IMP.kind === 'restore', map = {};
     let nEx = 0, nTr = 0;
     if (isOld) { lib.exercises.forEach((e) => { map[e.id] = e.id; }); Object.assign(map, IMP.alias || {}); }
@@ -1203,7 +1235,7 @@
     document.querySelectorAll('#tools [data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === E.tool));
     document.querySelectorAll('#tools [data-color]').forEach((b) => b.classList.toggle('on', b.dataset.color.toLowerCase() === String(E.color).toLowerCase()));
     document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === E.view));
-    $('viewSeg').style.display = E.ex && E.ex.bg ? 'none' : ''; // у упражнения-картинки вид один — сама картинка
+    $('viewSeg').style.display = E.boards && E.boards[E.board]?.bg ? 'none' : ''; // у упражнения-картинки вид один — сама картинка
     $('wVal').textContent = E.w;
     const t = E.tool;
     $('rinkWrap').classList.toggle('draw', t !== 'select' && t !== 'text');
@@ -1291,10 +1323,44 @@
     push(); E.objs = []; select(null); renderObjs();
   }
 
+  function boardsOf(ex) {
+    return [{ view: ex.view || 'full', objects: ex.objects || [], bg: ex.bg },
+      ...(Array.isArray(ex.extraBoards) ? ex.extraBoards.slice(0, 2) : [])];
+  }
+  function storeBoard() {
+    Object.assign(E.boards[E.board], { view: E.view, objects: E.objs, undo: E.undo, redo: E.redo });
+  }
+  function selectBoard(i) {
+    E.board = i;
+    const board = E.boards[i];
+    E.view = board.view; E.objs = board.objects;
+    E.undo = board.undo || []; E.redo = board.redo || [];
+    E.sel = E.draft = E.drag = null;
+    const select = $('boardSelect');
+    select.replaceChildren(...E.boards.map((_, n) => new Option(String(n + 1), String(n))));
+    select.value = String(i);
+    $('boardAdd').disabled = E.boards.length >= 3;
+    $('boardRemove').disabled = E.boards.length === 1;
+    renderRink(); updateToolUI(); renderProps();
+  }
+  $('boardSelect').onchange = e => { storeBoard(); selectBoard(Number(e.target.value)); };
+  $('boardAdd').onclick = () => {
+    if (E.boards.length >= 3) return;
+    storeBoard();
+    E.boards.push({ view: 'full', objects: [] });
+    E.dirty = true; selectBoard(E.boards.length - 1);
+  };
+  $('boardRemove').onclick = async () => {
+    if (E.boards.length < 2) return;
+    const answer = await ask('Убрать площадку ' + (E.board + 1) + '?', 'Рисунок этой площадки будет удалён из упражнения.', [{ label: 'Отмена', value: 'cancel' }, { label: 'Убрать', value: 'remove' }]);
+    if (answer !== 'remove') return;
+    E.boards.splice(E.board, 1);
+    E.dirty = true; selectBoard(Math.min(E.board, E.boards.length - 1));
+  };
   function openExercise(ex, opts) {
     opts = opts || {};
     E.ex = ex ? clone(ex) : { id: null, name: '', category: 'Разминка', age: 'Любой', minutes: 10, description: '', keypoints: '', view: 'full', objects: [] };
-    E.objs = E.ex.objects || []; E.view = E.ex.view || 'full';
+    E.boards = boardsOf(E.ex);
     E.sel = null; E.undo = []; E.redo = []; E.dirty = false; E.back = opts.back || openLibrary; E.onSaved = opts.onSaved || null; E.draft = null;
     $('exTitle').textContent = ex ? (ex.name || 'Без названия') : 'Новое упражнение';
     $('exName').value = E.ex.name || '';
@@ -1306,7 +1372,7 @@
     $('exKp').value = E.ex.keypoints || '';
     renderExVid();
     showView('vEx');
-    renderRink(); updateToolUI();
+    selectBoard(0);
     requestAnimationFrame(fitRink);
     if (!ex) setTimeout(() => $('exName').focus(), 50);
   }
@@ -1371,7 +1437,10 @@
     ex.category = $('exCatSel').value; ex.age = $('exAge').value;
     ex.minutes = clamp(parseInt($('exMin').value, 10) || 10, 1, 180);
     ex.description = $('exDesc').value; ex.keypoints = $('exKp').value;
-    ex.view = E.view; ex.objects = clone(E.objs);
+    storeBoard();
+    const [first, ...others] = E.boards.map(({ view, objects, bg }) => ({ view, objects, bg }));
+    Object.assign(ex, first);
+    ex.extraBoards = others;
     return ex;
   }
   function saveExercise() {
@@ -1410,8 +1479,8 @@
   $('exPng').addEventListener('click', async () => {
     const ex = collectEx();
     try {
-      const dataUrl = await rinkPng(ex);
-      const r = await api.coachSavePng({ dataUrl, name: ex.name });
+      const dataUrl = await rinkPng(E.boards[E.board]);
+      const r = await api.coachSavePng({ dataUrl, name: ex.name + (E.boards.length > 1 ? " — площадка " + (E.board + 1) : "") });
       if (r && r.ok) toast('Картинка сохранена', { linkText: 'Показать', onLink: () => api.coachShowFile(r.path) });
       else if (r && !r.canceled) toast('Не удалось сохранить: ' + (r.error || ''), { err: true });
     } catch (err) { toast('Не удалось сделать картинку: ' + err.message, { err: true }); }
@@ -1437,7 +1506,7 @@
 
   // ---------- рисование на площадке ----------
   function renderRink() {
-    $('rinkWrap').innerHTML = R.svg({ view: E.view, logo: curLogo(), objects: E.objs, interactive: true, uid: 'ed', bg: E.ex && E.ex.bg });
+    $('rinkWrap').innerHTML = R.svg({ view: E.view, logo: curLogo(), objects: E.objs, interactive: true, uid: 'ed', bg: E.boards && E.boards[E.board]?.bg });
     E.svg = $('rinkWrap').querySelector('svg');
     fitRink();
     bindSvg();
@@ -1962,8 +2031,12 @@
   function rinkMm(view, maxW, maxH) { const v = R.viewFor(view || 'full'); return Math.round(Math.min(maxW, maxH * v.w / v.h) * 10) / 10; }
   function exBlock(ex, n, minutes) {
     const hasText = (ex.description || '').trim() || (ex.keypoints || '').trim();
-    const rink = R.svg({ view: ex.view || 'full', logo: curLogo(), objects: ex.objects || [], uid: 'p' + (++printSeq), bg: ex.bg })
-      .replace('<svg ', '<svg style="width:' + rinkMm(ex.view, hasText ? 110 : 186, 66) + 'mm" ');
+    const boards = boardsOf(ex);
+    const rink = boards.map((board, i) => {
+      const svg = R.svg({ ...board, logo: curLogo(), uid: 'p' + (++printSeq) })
+        .replace('<svg ', '<svg style="width:' + rinkMm(board.view, hasText ? 110 : 186, 66) + 'mm" ');
+      return boards.length === 1 ? svg : '<div>Площадка ' + (i + 1) + '</div>' + svg;
+    }).join('');
     return '<div class="pex"><div class="pex-h">' + (n ? '<span class="pex-n">' + n + '</span>' : '') + '<b>' + esc(ex.name || 'Без названия') + '</b><span class="pex-cat">' + esc(ex.category || '') + '</span>' +
       '<span class="pex-min">' + (minutes || ex.minutes || 0) + ' мин</span></div>' +
       '<div class="pex-b' + (hasText ? '' : ' solo') + '"><div class="pex-rink">' + rink + '</div>' + (hasText ? '<div class="pex-t">' +
@@ -1987,7 +2060,13 @@
     }).join('');
   }
   function docExercises(list) {
-    return list.map((ex) => {
+    const sheets = list.flatMap(ex => {
+      const boards = boardsOf(ex);
+      return boards.length === 1 ? [ex] : boards.map((board, i) => ({
+        ...ex, ...board, name: ex.name + ' · площадка ' + (i + 1) + ' из ' + boards.length
+      }));
+    });
+    return sheets.map((ex) => {
       const rink = R.svg({ view: ex.view || 'full', logo: curLogo(), objects: ex.objects || [], uid: 'p' + (++printSeq), bg: ex.bg })
         .replace('<svg ', '<svg style="width:' + rinkMm(ex.view, 186, 135) + 'mm" ');
       const meta = ['<span><i>Категория</i><b>' + esc(ex.category || '—') + '</b></span>', '<span><i>Время</i><b>' + (ex.minutes || 0) + ' мин</b></span>'];
