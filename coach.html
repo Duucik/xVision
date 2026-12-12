@@ -2087,7 +2087,7 @@
   }
   function renderLogoGrid() {
     const s = lib.settings.logo || 'none';
-    let h = ['none', 'xvision', 'avangard'].map((k) => '<div class="lg' + (s === k ? ' on' : '') + '" data-logo="' + k + '">' + logoPreview(k === 'none' ? null : builtin[k]) + '<div class="nm">' + BUILTIN_NAMES[k] + '</div></div>').join('');
+    let h = ['none', ...Object.keys(builtin)].map((k) => '<div class="lg' + (s === k ? ' on' : '') + '" data-logo="' + k + '">' + logoPreview(k === 'none' ? null : builtin[k]) + '<div class="nm">' + BUILTIN_NAMES[k] + '</div></div>').join('');
     h += (lib.settings.customLogos || []).map((c) => '<div class="lg' + (s === 'custom:' + c.id ? ' on' : '') + '" data-logo="custom:' + c.id + '">' + logoPreview(c) +
       '<div class="nm">' + esc(c.name || 'Свой логотип') + '</div><button class="del" data-del="' + c.id + '" title="Удалить">' + ico('x') + '</button></div>').join('');
     h += '<div class="lg add" data-add="1">' + ico('plus') + '<div class="nm">Загрузить свой</div><div class="hint" style="text-align:center">PNG с прозрачным фоном — лучше всего</div></div>';
@@ -2234,7 +2234,7 @@
     lib.exercises.forEach((x) => R.viewFor(x.view));
     const bl = (data && data.builtinLogos) || {};
     R.trapezoid = !!lib.settings.trapezoid;
-    for (const k of ['xvision', 'avangard']) {
+    for (const k of ['xvision', ...(Object.hasOwn(bl, 'avangard') ? ['avangard'] : [])]) {
       // встроенные логотипы: из программы (картинка в данных) или прямо из папки logos — что получится
       let s = bl[k] ? await shrinkImage(bl[k], 480) : null;
       if (!s) s = await shrinkImage('logos/' + k + '.png', 480);
