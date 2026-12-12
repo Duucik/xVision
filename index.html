@@ -486,6 +486,11 @@
   .upd-beta { display: flex; gap: 9px; align-items: flex-start; margin-top: 12px; padding: 10px 12px; border-radius: 9px; border: 1px dashed var(--accent-line); background: var(--accent-soft); font-size: 12px; color: var(--muted); line-height: 1.45; cursor: pointer; }
   .upd-beta b { color: var(--text); font-weight: 600; }
   .upd-beta input { margin-top: 2px; accent-color: var(--accent); }
+  #cameraPreview { width:100%; max-height:36vh; aspect-ratio:16/9; background:#101012; border-radius:10px; object-fit:contain; }
+  #cameraOverlay .link-opts { flex-wrap:wrap; }
+  #cameraOverlay select { max-width: min(320px,60vw); }
+  #pauseFlag { display:none; }
+  body.relax:not(.rx-right) .stage:not(:has(#drawCanvas:active)) #pauseFlag.pending { display:flex; position:absolute; right:12px; top:42%; z-index:12; border-radius:10px; box-shadow:0 3px 14px #0005; }
   .upd-btn.ready { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
   .upd-btn.ready:hover { filter: brightness(1.08); background: var(--accent); }
   .upd-btn.busy { color: var(--muted); cursor: default; }
@@ -1071,6 +1076,7 @@
     <symbol id="i-pen" viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4.5 1L4.5 14.5z"/><path d="m14 6 4 4"/></symbol>
     <symbol id="i-line" viewBox="0 0 24 24"><path d="M5.5 18.5 18.5 5.5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19 19 5"/><path d="M9 5h10v10"/></symbol>
+    <symbol id="i-rec-camera" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4z"/></symbol>
     <symbol id="i-curve" viewBox="0 0 24 24"><path d="M3 19C3 3 14 21 20 4M12 7l8-3 1 8"/></symbol>
     <symbol id="i-arrow-dash" viewBox="0 0 24 24"><path d="M5 19 19 5" stroke-dasharray="3.2 2.8"/><path d="M9 5h10v10"/></symbol>
     <symbol id="i-pos" viewBox="0 0 24 24"><circle cx="6.5" cy="5.2" r="2" stroke-dasharray="1.6 1.4"/><path d="M6.5 8.2v6.6M3.8 10.6h5.4M4.6 19.5l1.9-4.7 1.9 4.7" stroke-dasharray="1.6 1.4"/><circle cx="17.5" cy="5.2" r="2"/><path d="M17.5 8.2v6.6M14.8 10.6h5.4M15.6 19.5l1.9-4.7 1.9 4.7"/><path d="M9.8 13.2h3.6m-1.6-1.6 1.6 1.6-1.6 1.6"/></symbol>
@@ -1152,6 +1158,7 @@
     </div>
     <div class="home-actions">
       <button class="tbtn primary" id="homeLinkBtn"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="home_link">Загрузить матч по ссылке</span></button>
+      <button class="tbtn" id="homeCameraBtn"><svg class="ic"><use href="#i-rec-camera"/></svg><span data-i18n="camera">Запись</span></button>
       <button class="tbtn" id="homeLiveBtn"><svg class="ic"><use href="#i-live"/></svg><span data-i18n="home_live">Трансляция</span></button>
       <button class="tbtn" id="homeOpenBtn"><svg class="ic"><use href="#i-folder"/></svg><span data-i18n="home_open">Открыть видео матча</span></button>
       <button class="tbtn" id="homeMergeBtn"><svg class="ic"><use href="#i-film"/></svg><span data-i18n="home_merge">Склеить видеоролики</span></button>
@@ -1212,6 +1219,7 @@
           <input class="cp-name" id="cpName" maxlength="80" spellcheck="false">
           <div class="cp-acts"><span class="cp-hint" data-i18n="cp_hint">Enter — сохранить и смотреть дальше · Esc — оставить название</span><button type="button" class="tbtn sm" id="cpEdit"><svg class="ic"><use href="#i-pen"/></svg><span data-i18n="cp_edit">Редактор клипа</span></button><button type="button" class="tbtn sm primary" id="cpOk" data-i18n="cp_ok">Сохранить</button></div>
         </div>
+        <button id="pauseFlag" class="tbtn primary" type="button" aria-controls="sidePanel" data-i18n="pause_flag">Выбрать паузу →</button>
         <aside class="side-panel" id="sidePanel">
         <div class="draw-guide side" id="holdCtl">
           <span class="dg-cap" id="dgCap">Рисунок на видео</span>
@@ -1375,6 +1383,22 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="cameraOverlay">
+  <div class="modal modal-wide" role="dialog" aria-labelledby="cameraTitle">
+    <h2 id="cameraTitle" data-i18n="camera_title">Запись с камеры</h2>
+    <div class="sub" data-i18n="camera_help">Выберите камеру или OBS Virtual Camera. Через несколько секунд после старта можно ставить теги и отматывать матч. Пауза в плеере не прерывает запись.</div>
+    <video id="cameraPreview" muted autoplay playsinline></video>
+    <div class="link-opts">
+      <label><span data-i18n="camera_device">Камера</span><select id="cameraDevice"></select></label>
+      <label><span data-i18n="camera_sound">Звук</span><select id="cameraSound"></select></label>
+    </div>
+    <div id="cameraStatus" class="sub" role="status"></div>
+    <div class="modal-actions">
+      <button class="tbtn" id="cameraClose" data-i18n="link_close">Закрыть</button>
+      <button class="tbtn primary" id="cameraGo" disabled data-i18n="camera_go">Начать запись</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="liveOverlay">
   <div class="modal modal-wide">
     <h2><svg class="ic"><use href="#i-live"/></svg><span data-i18n="live_title">Трансляция</span></h2>
@@ -1779,6 +1803,8 @@
       hold_badge: 'Пауза на рисунке · {s} с', replay_badge: 'Повтор · {x}', replay_mark: 'Повтор {x} (клик — перейти к кадру)', hold_mark: 'Пауза на рисунке: {s} с (клик — перейти к кадру)', hold_clip: 'Есть пауза на рисунке',
       coach_btn: 'Тренерская', mode_video: 'Видеоаналитика', ui_zoom: 'Масштаб', ctx_play: 'Воспроизвести клип', ctx_rename: 'Переименовать', ctx_delete: 'Удалить клип', ctx_edit: 'Редактировать',
       edited_mark: 'Клип отредактирован в редакторе', edited_short: 'ред.',
+      pause_flag: 'Выбрать паузу →', camera: 'Запись', camera_title: 'Запись с камеры', camera_device: 'Камера', camera_sound: 'Звук', camera_go: 'Начать запись',
+      camera_help: 'Выберите камеру или OBS Virtual Camera. Через несколько секунд после старта можно ставить теги и отматывать матч. Пауза в плеере не прерывает запись.',
       link_btn: 'По ссылке', home_link: 'Загрузить матч по ссылке', home_live: 'Трансляция', live_title: 'Трансляция', live_start: 'Подключиться',
       live_sub: 'Вставьте ссылку на идущий эфир (VK Видео, YouTube). Программа начнёт записывать его на компьютер и откроет для разметки: теги, рисунки, клипы — как обычно. Отматывать назад можно на любой момент записи, кнопка «В эфир» возвращает к прямому эфиру.',
       live_note: 'Нужен стабильный интернет; если связь пропадёт — программа переподключится сама. Место на диске: около 1 ГБ за час в 720p. Записывайте только эфиры, на которые у вас есть права.',
@@ -1930,6 +1956,8 @@
       hold_badge: 'Pause on drawing · {s} s', replay_badge: 'Replay · {x}', replay_mark: 'Replay {x} (click to jump to the frame)', hold_mark: 'Pause on drawing: {s} s (click to jump to the frame)', hold_clip: 'Has a pause on drawing',
       coach_btn: 'Coach board', mode_video: 'Video analytics', ui_zoom: 'Zoom', ctx_play: 'Play clip', ctx_rename: 'Rename', ctx_delete: 'Delete clip', ctx_edit: 'Edit',
       edited_mark: 'Clip edited in the editor', edited_short: 'edit',
+      pause_flag: 'Choose pause →', camera: 'Record', camera_title: 'Camera recording', camera_device: 'Camera', camera_sound: 'Audio', camera_go: 'Start recording',
+      camera_help: 'Choose a camera or OBS Virtual Camera. Tag and rewind after a few seconds. Pausing playback does not interrupt recording.',
       link_btn: 'From link', home_link: 'Download match from link', home_live: 'Live stream', live_title: 'Live stream', live_start: 'Connect',
       live_sub: 'Paste a link to a live broadcast (VK Video, YouTube). The program records it to this computer and opens it for tagging as usual. You can rewind to any recorded moment; the “Live” button returns to the live edge.',
       live_note: 'A stable connection is needed; if it drops, the program reconnects by itself. Disk: about 1 GB per hour at 720p. Record only broadcasts you have rights to.',
@@ -2137,7 +2165,16 @@
   }
 
   // ---------- screens ----------
+  window.addEventListener('beforeunload', event => {
+    if (cameraBusy()) { event.preventDefault(); event.returnValue = false; }
+  });
+  function cameraBusy() {
+    if (!capture) return false;
+    toast(te('Сначала завершите запись с камеры.', 'Stop camera recording first.'), true);
+    return true;
+  }
   function showHome() {
+    if (cameraBusy()) return;
     if (!flushProjectSave(true)) return;
     video.pause();
     if (video._hls) { try { video._hls.destroy(); } catch (e) {} video._hls = null; }
@@ -2210,6 +2247,7 @@
     const catching = act && liveInfo.behind > 20; // запись ещё догоняет прямой эфир (VK с начала)
     pill.className = 'live-pill' + (!act ? ' off' : behind < 10 && !catching ? ' at' : '');
     pill.textContent = !act ? t('live_rec_off') : behind < 10 ? (catching ? t('live_catch_pill') : t('live_onair')) : '−' + fmt(behind) + ' · ' + t('live_go');
+    if (act && liveInfo.camera && behind < 10) pill.textContent = te('Запись', 'Recording');
     strip.classList.toggle('warn', liveInfo.state === 'reconnecting' || liveInfo.state === 'starting');
     strip.classList.toggle('idle', !act);
     const recd = '<b>' + fmt(liveInfo.dur || duration || 0) + '</b>';
@@ -2219,22 +2257,25 @@
     else if (act) txt = t('live_recording') + ' ' + recd;
     else if (liveInfo.state === 'ended') txt = t('live_ended') + ' · ' + recd;
     else txt = t('live_stopped') + ' · ' + recd;
+    if (liveInfo.camera && act) txt = te('Идёт запись с камеры · ', 'Camera recording · ') + recd;
     $('liveStripText').innerHTML = txt;
-    $('liveActBtn').textContent = act ? t('live_finish') : (liveInfo.finalizing ? '' : t('live_make_mp4'));
+    $('liveActBtn').textContent = act ? (liveInfo.camera ? te('Завершить запись', 'Stop recording') : t('live_finish')) : (liveInfo.finalizing ? '' : t('live_make_mp4'));
     $('liveActBtn').dataset.act = act ? 'finish' : 'mp4';
-    $('liveResumeBtn').textContent = !act && !liveInfo.finalizing && liveInfo.state !== 'ended' ? t('live_resume') : '';
+    $('liveResumeBtn').textContent = !act && !liveInfo.camera && !liveInfo.finalizing && liveInfo.state !== 'ended' ? t('live_resume') : '';
   }
   async function liveAttach(p) {
     liveInfo = null;
     if (!isLivePath(p)) { liveRenderUI(); return; }
     let st = null; try { st = await window.api.liveState(); } catch (e) {}
     const active = !!(st && st.active && st.vod === p);
-    liveInfo = Object.assign({ vod: p, active, state: active ? st.state : 'stopped', dur: active ? st.dur : 0, behind: active ? st.behind || 0 : 0 }, active ? { title: st.title, url: st.url } : {});
+    liveInfo = Object.assign({ vod: p, active, camera: st?.vod === p ? !!st.camera : /[\\/]Записи[\\/]/.test(p), state: active ? st.state : 'stopped', dur: active ? st.dur : 0, behind: active ? st.behind || 0 : 0 }, active ? { title: st.title, url: st.url } : {});
     liveRenderUI();
   }
   if (window.api.onLiveStatus) window.api.onLiveStatus((m) => {
+    if (m?.phase === 'camera-quit') { cameraBusy(); return; }
     if (m && m.phase === 'connect') { $('liveProgText').textContent = m.text || ''; return; }
     if (m && m.phase === 'finalize') { exportStatus.textContent = t('live_mp4_prog').replace('{p}', m.percent || 0); return; }
+    if (m?.state === 'error' && capture && capture.vod === m.vod) stopCamera(capture).catch(e => toast(e.message, true));
     if (!m || !liveInfo || m.vod !== liveInfo.vod) return;
     Object.assign(liveInfo, { active: !!m.active, state: m.state, dur: m.dur, behind: m.behind || 0 });
     if (m.state === 'ended' || m.state === 'error') toast(m.state === 'ended' ? t('live_ended_toast') : t('live_err_toast') + (m.error ? ': ' + m.error : ''), m.state === 'error');
@@ -2247,9 +2288,25 @@
   });
   $('liveActBtn').addEventListener('click', async () => {
     if (!liveInfo || liveInfo.finalizing) return;
+    if (liveInfo.camera && Object.keys(recordingTags).length) {
+      toast(te('Сначала завершите открытые теги повторным нажатием.', 'Click each active tag again to finish it first.'), true);
+      return;
+    }
     if ($('liveActBtn').dataset.act === 'finish') {
-      if (!(await confirmDialog({ title: t('live_finish_q'), text: t('live_finish_d'), ok: t('live_finish'), cancel: t('hl_del_cancel') }))) return;
-      await window.api.liveStop();
+      const info = liveInfo;
+      const prompt = info.camera ? {
+        title: te('Завершить запись?', 'Stop recording?'),
+        text: te('Матч сохранится в MP4 в папке «Записи» внутри папки загрузок. Теги останутся в проекте.', 'The MP4 will be saved in Записи inside your downloads folder. Tags stay in the project.'),
+        ok: te('Завершить запись', 'Stop recording')
+      } : { title: t('live_finish_q'), text: t('live_finish_d'), ok: t('live_finish') };
+      if (!(await confirmDialog({ ...prompt, cancel: t('hl_del_cancel') })) || liveInfo !== info || info.finalizing) return;
+      info.finalizing = true;
+      try {
+        if (capture?.vod === info.vod) await stopCamera(capture);
+        else await window.api.liveStop();
+      } catch (e) { toast(e.message, true); return; }
+      finally { info.finalizing = false; }
+      if (liveInfo !== info) return;
       liveInfo.active = false; liveInfo.state = 'stopped'; liveRenderUI();
     }
     // склеить в MP4 — разбор переедет на обычный видеофайл
@@ -2279,6 +2336,134 @@
     liveStartAt = pos;
     await openVideo(r.vod);
   });
+  const camDialog = $('cameraOverlay'), preview = $('cameraPreview');
+  const device = $('cameraDevice'), sound = $('cameraSound'), camGo = $('cameraGo');
+  const camClose = $('cameraClose'), camStatus = $('cameraStatus');
+  let capture = null, previewId = 0;
+  function releasePreview() {
+    previewId++;
+    preview.srcObject?.getTracks().forEach(track => track.stop());
+    preview.srcObject = null;
+    camGo.disabled = true;
+  }
+  async function cameraPreview() {
+    releasePreview();
+    const id = previewId;
+    camStatus.textContent = te('Подключаю камеру…', 'Connecting camera…');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { deviceId: device.value ? { exact: device.value } : undefined,
+          width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } },
+        audio: sound.value === 'auto' ? true : sound.value ? { deviceId: { exact: sound.value } } : false
+      });
+      if (id !== previewId) { stream.getTracks().forEach(track => track.stop()); return; }
+      preview.srcObject = stream;
+      const inputs = await navigator.mediaDevices.enumerateDevices();
+      if (id !== previewId) return;
+      const options = kind => inputs.filter(d => d.kind === kind && d.deviceId)
+        .map((d, i) => new Option(d.label || ('№ ' + (i + 1)), d.deviceId));
+      device.replaceChildren(...options('videoinput'));
+      const mics = options('audioinput');
+      if (!mics.length) mics.push(new Option(te('Системный микрофон', 'Default microphone'), 'auto'));
+      sound.replaceChildren(new Option(te('Без звука', 'No audio'), ''), ...mics);
+      const settings = stream.getVideoTracks()[0].getSettings();
+      device.value = settings.deviceId;
+      sound.value = stream.getAudioTracks()[0]?.getSettings().deviceId || (stream.getAudioTracks().length ? 'auto' : '');
+      camStatus.textContent = settings.width + ' × ' + settings.height + te(' · Предпросмотр', ' · Preview');
+      camGo.disabled = false;
+    } catch (e) {
+      if (id !== previewId) return;
+      releasePreview();
+      camStatus.textContent = te('Проверьте доступ к камере и микрофону в настройках системы. Закройте другие программы, использующие камеру. ', 'Check camera and microphone permissions and close other camera apps. ') + e.message;
+    }
+  }
+  $('homeCameraBtn').onclick = () => {
+    camDialog.classList.add('active');
+    device.replaceChildren(); sound.replaceChildren();
+    cameraPreview();
+  };
+  document.addEventListener('keydown', e => {
+    if (!camDialog.classList.contains('active')) return;
+    if (e.key === 'Escape') camClose.click();
+    e.stopImmediatePropagation();
+  }, true);
+  device.onchange = sound.onchange = cameraPreview;
+  camClose.onclick = () => {
+    if (camClose.disabled) return;
+    releasePreview();
+    camDialog.classList.remove('active');
+  };
+  async function stopCamera(job) {
+    if (!job.stopping) job.stopping = (async () => {
+      if (job.recorder.state !== 'inactive') job.recorder.stop();
+      await job.ended;
+      job.stream.getTracks().forEach(track => track.stop());
+      await job.writes;
+      try { return await window.api.cameraStop(job.vod); }
+      finally {
+        if (capture === job) capture = null;
+        video.muted = job.muted;
+      }
+    })();
+    return job.stopping;
+  }
+  camGo.onclick = async () => {
+    if (capture || !preview.srcObject || camGo.disabled) return;
+    camGo.disabled = camClose.disabled = device.disabled = sound.disabled = true;
+    camStatus.textContent = te('Запись началась. Готовлю плеер…', 'Starting playback…');
+    const stream = preview.srcObject;
+    let job;
+    try {
+      const recorder = new MediaRecorder(stream, {
+        mimeType: stream.getAudioTracks().length ? 'video/webm;codecs=vp8,opus' : 'video/webm;codecs=vp8',
+        videoBitsPerSecond: 6000000
+      });
+      const vod = await window.api.cameraStart();
+      job = capture = { vod, stream, recorder, writes: Promise.resolve(), queued: 0, muted: video.muted };
+      job.ended = new Promise(resolve => { recorder.onstop = resolve; job.cancelStart = resolve; });
+      const fail = err => {
+        if (job.error) return;
+        job.error = err;
+        toast(err.message, true);
+        if (!job.stopping) stopCamera(job).catch(e => toast(e.message, true));
+      };
+      recorder.ondataavailable = ({ data }) => {
+        if (!data.size || job.error) return;
+        if (++job.queued > 40) return fail(new Error(te('Компьютер не успевает записывать видео.', 'Recording cannot keep up.')));
+        job.writes = job.writes.then(async () => {
+          const bytes = new Uint8Array(await data.arrayBuffer());
+          await window.api.cameraWrite(vod, bytes);
+          job.queued--;
+        }).catch(fail);
+      };
+      recorder.onerror = e => fail(e.error);
+      stream.getVideoTracks()[0].onended = () => fail(new Error(te('Камера отключена.', 'Camera disconnected.')));
+      try { recorder.start(250); } catch (e) { job.cancelStart(); throw e; }
+      const deadline = Date.now() + 20000;
+      while (true) {
+        const st = await window.api.liveState();
+        if (job.error || job.stopping) throw job.error || new Error(st.error || t('live_err_toast'));
+        if (!st.active || st.vod !== vod || Date.now() > deadline)
+          throw new Error(st.error || te('Камера не передаёт видео.', 'No camera frames received.'));
+        if (st.segs >= 2) break;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      preview.srcObject = null;
+      video.muted = true;
+      liveStartAt = null;
+      if (!await openVideo(vod)) throw new Error(te('Не удалось открыть запись.', 'Could not open recording.'));
+      camDialog.classList.remove('active');
+      const playCamera = () => {
+        if (capture === job && !job.stopping) video.play().catch(() => {});
+      };
+      if (video.readyState >= 3) playCamera();
+      else video.addEventListener('canplay', playCamera, { once: true });
+    } catch (e) {
+      if (job) await stopCamera(job).catch(() => {});
+      releasePreview();
+      camStatus.textContent = e.message;
+    } finally { camClose.disabled = device.disabled = sound.disabled = false; }
+  };
   // окно подключения
   for (const field of [$('liveInput'), linkInput]) {
     field.addEventListener('input', event => {
@@ -2321,6 +2506,7 @@
   });
 
   async function openVideo(filePath, projectObj, oldProjectFile, sourceUrl) {
+    if (capture && capture.vod !== filePath && cameraBusy()) return false;
     if (!filePath || !flushProjectSave(true)) return false;
     if (oldProjectFile) {
       let result;
@@ -3463,6 +3649,7 @@
     if (!s1) return;
     let tg = drawTarget();
     const pend = pendingAlive();
+    $('pauseFlag').classList.toggle('pending', pend && !isDrawing);
     if (tg && tg.kind === 'clip' && !pend && drawBlock()) tg = null; // кадр вне выбранного клипа — шаг 1 не выполнен
     const step = pend ? 3 : (tg ? 2 : 1);
     const lab1 = !tg ? t('dg_1') : tg.kind === 'tag' ? t('dg_1_tag').replace('{name}', tg.name) : tg.kind === 'clip' ? t('dg_1_clip').replace('{name}', tg.name) : t('dg_1_new').replace('{t}', fmt(tg.start));
@@ -5590,7 +5777,7 @@
   }
   function runBinding(id) { if (id.charAt(0) === 'a') runAction(id.slice(2)); else onTagClick(id.slice(2)); }
 
-  function anyModalOpen() { return confirmOverlay.classList.contains('active') || $('whatsNewOverlay').classList.contains('active') || settingsOverlay.classList.contains('active') || timingOverlay.classList.contains('active') || linkOverlay.classList.contains('active'); }
+  function anyModalOpen() { return camDialog.classList.contains('active') || confirmOverlay.classList.contains('active') || $('whatsNewOverlay').classList.contains('active') || settingsOverlay.classList.contains('active') || timingOverlay.classList.contains('active') || linkOverlay.classList.contains('active'); }
   document.addEventListener('keydown', (e) => {
     if (document.body.classList.contains('coach-mode')) return; // открыта Тренерская — клавиши видео не работают
     if (listeningId) { handleListenKey(e); return; }
@@ -5722,11 +5909,11 @@
       $('updBtnText').textContent = 'Обновление ' + (s.percent || 0) + '%';
       btn.title = 'Скачивается xVision ' + (s.version || '') + '. Можно работать дальше.';
     } else if (s.state === 'manual') { // Mac: новую версию скачивают и ставят вручную
-      btn.style.display = ''; btn.classList.add('ready');
+      btn.style.display = ''; btn.classList.add('primary', 'ready');
       $('updBtnText').textContent = 'Скачать ' + s.version;
       btn.title = 'Вышла версия ' + s.version + '. Скачается файл .dmg: откройте его и перетащите xVision в «Программы» (с заменой).';
     } else if (s.state === 'ready') {
-      btn.style.display = ''; btn.classList.add('ready');
+      btn.style.display = ''; btn.classList.add('primary', 'ready');
       $('updBtnText').textContent = 'Обновить до ' + s.version;
       btn.title = 'Новая версия скачана. Нажмите — программа перезапустится уже обновлённой (проект сохранится). Или просто закройте программу — обновится при закрытии.';
     }
@@ -5854,6 +6041,12 @@
   $('modeNormalBtn').addEventListener('click', () => setWorkMode('normal'));
   $('modeRelaxBtn').addEventListener('click', () => setWorkMode('relax'));
   $('relaxBtn').addEventListener('click', () => setWorkMode(appSettings.workMode === 'relax' ? 'normal' : 'relax'));
+  $('pauseFlag').onclick = () => {
+    clearRelaxEdges();
+    document.body.classList.add('rx-right');
+    $('dgS3').scrollIntoView({ block: 'nearest' });
+    guideShake(3);
+  };
   let edgeTimeout = 0, pendingEdge = '';
   function clearRelaxEdges() {
     clearTimeout(edgeTimeout);
@@ -5865,6 +6058,7 @@
     if (!B.contains('relax') || !mainView.classList.contains('active') || buttons) return;
     const r = mainView.getBoundingClientRect();
     if (drawingActive() && video.paused) {
+      if (B.contains('rx-right') && drawPending && x > r.right - 260) return;
       // При рисовании панель открывается только после задержки у самого края.
       if (B.contains('rx-left') && x < r.left + 86 && y > r.top ||
           B.contains('rx-top') && y < r.top + 54 ||

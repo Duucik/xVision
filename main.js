@@ -865,7 +865,7 @@ function vkOndemandFormat(info, quality) {
 function liveSend(msg) { BrowserWindow.getAllWindows().forEach((w) => { try { w.webContents.send('live-status', msg); } catch (e) {} }); }
 function liveState() {
   if (!liveSess) return { active: false };
-  return Object.assign({ active: !['stopped', 'error'].includes(liveSess.state) }, liveSess.status(), liveMeta || {});
+  return Object.assign({ active: !['stopped', 'error', 'ended'].includes(liveSess.state) }, liveSess.status(), liveMeta || {});
 }
 async function liveBegin(opts, dir, meta, first) {
   const bin = await downloader.ensureYtDlp(loaderBinDir(), null, false, loaderOpts());
@@ -898,6 +898,7 @@ async function liveBegin(opts, dir, meta, first) {
     if (!f) return { ok: false, error: 'площадка не отдала поток в подходящем виде' };
     return { ok: true, url: f.url, headers: f.http_headers || {} };
   };
+  if (liveState().active) return { ok: false, error: 'Уже идёт запись.' };
   liveSess = new live.LiveSession({ dir, ffmpeg: ffmpegPath, resolve });
   liveMeta = meta;
   liveSess.on('status', (st) => liveSend(Object.assign({ active: !['stopped', 'error'].includes(st.state) }, st, liveMeta)));
@@ -919,6 +920,47 @@ async function liveBegin(opts, dir, meta, first) {
   }
   return { ok: true, vod: sess.vod, dir, title: meta.title, url: meta.url, fromStart: !!dvr };
 }
+// Camera data is a continuous WebM stream. Only the window that started it may append chunks.
+ipcMain.handle('camera-start', event => {
+  if (liveState().active) throw new Error('Сначала завершите текущую запись.');
+  let settings = defaultSettings();
+  try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))); } catch {}
+  const root = path.join(settings.downloadsFolder || defaultDownloadsFolder(), 'Записи');
+  fs.mkdirSync(root, { recursive: true });
+  const title = 'Матч ' + new Date().toLocaleString('sv-SE').replace(/:/g, '-');
+  const dir = fs.mkdtempSync(path.join(root, title + ' '));
+  const meta = { camera: true, title, startedAt: Date.now() };
+  fs.writeFileSync(path.join(dir, 'live.json'), JSON.stringify(meta));
+  const session = new live.LiveSession({ dir, ffmpeg: ffmpegPath, camera: true });
+  const owner = event.sender;
+  session.owner = owner;
+  const stop = () => session.stop();
+  owner.once('destroyed', stop);
+  owner.once('render-process-gone', stop);
+  session.on('status', status => {
+    const active = !['stopped', 'error', 'ended'].includes(status.state);
+    if (!active) {
+      owner.removeListener('destroyed', stop);
+      owner.removeListener('render-process-gone', stop);
+    }
+    liveSend({ ...status, ...meta, active });
+  });
+  liveSess = session;
+  liveMeta = meta;
+  session.start();
+  return session.vod;
+});
+ipcMain.handle('camera-write', async (event, vod, bytes) => {
+  const session = liveSess;
+  if (!session?.ff || session.vod !== vod || session.owner !== event.sender || session.stopping)
+    throw new Error('Запись камеры остановлена.');
+  await new Promise((resolve, reject) => {
+    session.ff.stdin.write(bytes, err => err ? reject(err) : resolve());
+  });
+});
+ipcMain.handle('camera-stop', (event, vod) => {
+  if (liveSess?.owner === event.sender && liveSess.vod === vod) return liveSess.stop();
+});
 ipcMain.handle('live-start', async (event, opts) => {
   if (liveSess && !['stopped', 'error', 'ended'].includes(liveSess.state)) return { ok: false, kind: 'busy', error: 'Уже идёт запись другой трансляции — сначала завершите её.' };
   if (currentDownload) return { ok: false, kind: 'busy', error: 'Сейчас идёт загрузка видео по ссылке — дождитесь её конца.' };
@@ -972,6 +1014,7 @@ ipcMain.handle('live-start', async (event, opts) => {
 ipcMain.handle('live-resume', async (event, { dir, cookiesBrowser }) => {
   if (liveSess && !['stopped', 'error', 'ended'].includes(liveSess.state)) return { ok: false, kind: 'busy', error: 'Уже идёт запись другой трансляции.' };
   let meta; try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'live.json'), 'utf8')); } catch (e) { return { ok: false, error: 'Это не папка записи трансляции.' }; }
+  if (meta.camera) return { ok: false, error: 'Сохраните эту запись в MP4 и начните новую съёмку.' };
   const key = path.resolve(dir);
   if (meta.finalized || busyRecordings.has(key)) return { ok: false, error: 'Запись уже сохраняется в MP4.' };
   const match = vkLinks.parse(meta.url);
@@ -1519,6 +1562,11 @@ let liveQuitting = false;
 app.on('before-quit', (e) => {
   aiKill();
   if (currentDownload && currentDownload.proc) downloader.killTree(currentDownload.proc);
+  if (liveSess?.owner && !liveSess.stopping && liveSess.ff) {
+    e.preventDefault();
+    liveSend({ phase: 'camera-quit' });
+    return;
+  }
   // идёт запись трансляции — даём ffmpeg дописать последний кусочек и закрыть список (до 5 секунд)
   if (liveSess && (liveSess.ff || liveSess.src) && !liveQuitting) {
     e.preventDefault(); liveQuitting = true;

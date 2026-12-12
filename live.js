@@ -95,7 +95,9 @@ class LiveSession extends EventEmitter {
     // источник: либо прямая ссылка на поток (её даёт загрузчик — обновляем при каждом подключении: ссылки «протухают»),
     // либо готовая команда, которая пишет поток в stdout (для проверки)
     let input = ['-i', 'pipe:0'], src = null, feed = null;
-    if (o.sourceCmd) {
+    if (o.camera) {
+      input = ['-analyzeduration', '500000', '-probesize', '512000', '-f', 'webm', '-i', 'pipe:0'];
+    } else if (o.sourceCmd) {
       try { src = spawn(o.sourceCmd[0], o.sourceCmd[1], { windowsHide: true }); } catch (e) { return this._runEnded('не запускается источник: ' + e.message); }
     } else {
       let r;
@@ -114,15 +116,20 @@ class LiveSession extends EventEmitter {
     let ff;
     // нарезка: шкала продолжается с того места, где закончилась прошлая запись
     const k = this.runs;
-    const ffArgs = ['-hide_banner', '-loglevel', 'error', '-fflags', '+genpts'].concat(input).concat([
-      '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy',
+    const codecs = o.camera
+      ? ['-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency',
+         '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-force_key_frames', 'expr:gte(t,n_forced*1)',
+         '-c:a', 'aac', '-b:a', '128k']
+      : ['-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy'];
+    const ffArgs = ['-hide_banner', '-loglevel', 'error', '-fflags', '+genpts'].concat(input, codecs, [
       '-muxdelay', '0', '-muxpreload', '0', '-output_ts_offset', this.rec.dur.toFixed(3),
-      '-f', 'hls', '-hls_time', String(SEG), '-hls_list_size', '0', '-hls_playlist_type', 'event', '-hls_flags', 'independent_segments',
+      '-f', 'hls', '-hls_time', String(o.camera ? 1 : SEG), '-hls_list_size', '0', '-hls_playlist_type', 'event', '-hls_flags', 'independent_segments',
       '-hls_segment_filename', path.join(this.dir, 'r' + k + '_%05d.ts'), path.join(this.dir, 'r' + k + '.m3u8')]);
     try { ff = spawn(o.ffmpeg, ffArgs, { windowsHide: true }); } catch (e) { killTree(src); return this._runEnded('не запускается ffmpeg: ' + e.message); }
     this.src = src; this.ff = ff; this.feed = feed;
     let log = '';
     const keep = (d) => { log = (log + d.toString()).slice(-2000); };
+    if (o.camera) ff.stdin.on('error', () => {});
     ff.stderr.on('data', keep);
     ff.on('error', (e) => { keep(String(e)); });
     let left = src || feed ? 2 : 1;
@@ -152,6 +159,12 @@ class LiveSession extends EventEmitter {
     const gotNew = this.rec.segs > (this.runSegs0 || 0);
     this.fails = gotNew ? 0 : this.fails + 1;
     const msg = (this.lastLog.split('\n').filter((l) => /ERROR|error|Error/.test(l)).pop() || this.lastLog.split('\n').pop() || '').replace(/^ERROR:\s*/, '').slice(0, 300);
+    if (this.o.camera) {
+      this._clearPoll();
+      this._poll(true);
+      this._set('error', { error: msg || 'Запись камеры прервана.' });
+      return;
+    }
     // нет ни одного кусочка с самого начала — ссылка не работает
     if (this.rec.segs === 0 && this.fails >= 2) { this._clearPoll(); this._set('error', { error: msg || 'не удалось подключиться к трансляции' }); return; }
     // трансляция, похоже, закончилась: несколько попыток подряд без новых кусочков — список закрываем, запись готова
@@ -183,7 +196,12 @@ class LiveSession extends EventEmitter {
     this.stopping = true;
     clearTimeout(this.timer);
     this.stopPromise = new Promise((resolve) => { this._stopResolve = resolve; });
-    if (this.feed) { this.feed.stopFeed(); setTimeout(() => killTree(this.ff), 4000); }
+    if (this.o.camera && this.ff) {
+      const proc = this.ff;
+      proc.stdin.end();
+      const timeout = setTimeout(() => killTree(proc), 10000);
+      proc.once('close', () => clearTimeout(timeout));
+    } else if (this.feed) { this.feed.stopFeed(); setTimeout(() => killTree(this.ff), 4000); }
     else if (this.src) { killTree(this.src); setTimeout(() => killTree(this.ff), 4000); } // ffmpeg дописывает последний кусочек сам
     else if (this.ff) { try { this.ff.stdin.write('q'); } catch (e) {} setTimeout(() => killTree(this.ff), 4000); }
     else this._finishStop();
