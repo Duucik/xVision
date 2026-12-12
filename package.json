@@ -1,6 +1,6 @@
 {
   "name": "hockey-video-analysis-itaa",
-  "version": "1.7.8",
+  "version": "1.7.9",
   "description": "xVision (оформление ITAA) — хоккейная видеоаналитика: нарезка, теги, разметка, экспорт",
   "author": "Дудин Данила",
   "main": "main.js",
@@ -133,7 +133,8 @@
         "!**/node_modules/onnxruntime-node/bin/napi-v3/win32/**"
       ],
       "extendInfo": {
-        "NSCameraUsageDescription": "Не используется",
+        "NSCameraUsageDescription": "Запись матча с выбранной камеры для видеоразбора.",
+        "NSMicrophoneUsageDescription": "Запись звука матча по вашему выбору.",
         "LSApplicationCategoryType": "public.app-category.sports"
       }
     },
