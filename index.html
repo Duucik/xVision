@@ -1071,6 +1071,7 @@
     <symbol id="i-pen" viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4.5 1L4.5 14.5z"/><path d="m14 6 4 4"/></symbol>
     <symbol id="i-line" viewBox="0 0 24 24"><path d="M5.5 18.5 18.5 5.5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19 19 5"/><path d="M9 5h10v10"/></symbol>
+    <symbol id="i-curve" viewBox="0 0 24 24"><path d="M3 19C3 3 14 21 20 4M12 7l8-3 1 8"/></symbol>
     <symbol id="i-arrow-dash" viewBox="0 0 24 24"><path d="M5 19 19 5" stroke-dasharray="3.2 2.8"/><path d="M9 5h10v10"/></symbol>
     <symbol id="i-pos" viewBox="0 0 24 24"><circle cx="6.5" cy="5.2" r="2" stroke-dasharray="1.6 1.4"/><path d="M6.5 8.2v6.6M3.8 10.6h5.4M4.6 19.5l1.9-4.7 1.9 4.7" stroke-dasharray="1.6 1.4"/><circle cx="17.5" cy="5.2" r="2"/><path d="M17.5 8.2v6.6M14.8 10.6h5.4M15.6 19.5l1.9-4.7 1.9 4.7"/><path d="M9.8 13.2h3.6m-1.6-1.6 1.6 1.6-1.6 1.6"/></symbol>
     <symbol id="i-spot" viewBox="0 0 24 24"><path d="M2 3.5h20v17H2z" fill="currentColor" fill-opacity="0.35" stroke="none"/><circle cx="12" cy="12" r="6.6" fill="#fff" fill-opacity="0.25" stroke-dasharray="2.6 2"/></symbol>
@@ -1427,6 +1428,7 @@
 
 <div class="tool-fly" id="arrowFly">
   <button type="button" data-av="arrow"><svg class="ic"><use href="#i-arrow"/></svg><span data-i18n="tool_arrow">Стрелка</span></button>
+  <button type="button" data-av="curve"><svg class="ic"><use href="#i-curve"/></svg><span data-i18n="tool_curve">Стрелка от руки</span></button>
   <button type="button" data-av="darrow"><svg class="ic"><use href="#i-arrow-dash"/></svg><span data-i18n="tool_darrow">Пунктирная стрелка — передача</span></button>
 </div>
 
@@ -1575,7 +1577,7 @@
 
   const PALETTE = ['#E3343C', '#E8801E', '#F2C14E', '#F5F7FA', '#4FB8E8', '#4CC38A', '#9B6BFF', '#E85BA8', '#8D8D95', '#111111'];
   const WIDTH_MULT = [1, 1.8, 3];
-  const TOOLS = ['cursor', 'pen', 'line', 'arrow', 'darrow', 'ellipse', 'rect', 'spot', 'pos', 'text', 'ring', 'eraser'];
+  const TOOLS = ['cursor', 'pen', 'line', 'arrow', 'darrow', 'curve', 'ellipse', 'rect', 'spot', 'pos', 'text', 'ring', 'eraser'];
 
   // Действия, на которые можно назначить клавишу. Подписи берутся из словаря (hk_<действие>).
   const ACTIONS = ['playPause', 'speedFast', 'speedSlow', 'seekBack5', 'seekFwd5', 'seekBack1', 'seekFwd1', 'frameBack', 'frameFwd', 'markIn', 'markOut', 'saveClip', 'toggleDraw', 'toggleMute'];
@@ -1850,7 +1852,7 @@
       hl_reanchor: 'Выберите игрока на текущем кадре — слежение продолжится с него.',
       hl_cancelled: 'Слежение отменено.', hl_too_short: 'Слишком близко к концу видео — подсвечивать нечего.',
       hl_continue_btn: 'Продолжить с текущего кадра', hl_delete_btn: 'Удалить подсветку', hl_open_first: 'Сначала откройте видео.',
-      tool_cursor: 'Курсор (выйти из рисования)', tool_pen: 'Кисть', tool_line: 'Линия', tool_arrow: 'Стрелка', tool_darrow: 'Пунктирная стрелка — передача', tool_spot: 'Выделение области — всё вокруг затемняется', tool_pos: 'Позиция: щелчок по игроку — программа вырежет его, или обведите игрока мышью. Потом перетащите его туда, где он должен быть; колёсико — меньше/больше',
+      tool_cursor: 'Курсор (выйти из рисования)', tool_pen: 'Кисть', tool_line: 'Линия', tool_arrow: 'Стрелка', tool_curve: 'Стрелка от руки', tool_darrow: 'Пунктирная стрелка — передача', tool_spot: 'Выделение области — всё вокруг затемняется', tool_pos: 'Позиция: щелчок по игроку — программа вырежет его, или обведите игрока мышью. Потом перетащите его туда, где он должен быть; колёсико — меньше/больше',
       pos_finding: 'Выделяю игрока…', pos_cutting: 'Вырезаю…', pos_download: 'Скачиваю нейросеть для выделения… {p}%', pos_fail: 'Не получилось выделить игрока.', pos_try_lasso: 'Обведите игрока мышью — он вырежется по контуру.',
       pos_drag: 'Игрок выделен — перетащите его туда, где он должен быть. Колёсико мыши — меньше/больше.', pos_small: 'Контур слишком маленький — обведите игрока целиком.',
       tool_ellipse: 'Круг / овал', tool_rect: 'Прямоугольник', tool_ring: 'Круг под игроком', tool_eraser: 'Ластик', tool_text: 'Текст: щелчок по стоп-кадру — написать, Enter — готово. Надпись можно перетащить; щелчок по ней — исправить, правая кнопка — удалить. Размер — кнопками толщины',
@@ -2001,7 +2003,7 @@
       hl_reanchor: 'Pick the player on the current frame — tracking will continue from there.',
       hl_cancelled: 'Tracking cancelled.', hl_too_short: 'Too close to the end of the video — nothing to highlight.',
       hl_continue_btn: 'Continue from current frame', hl_delete_btn: 'Delete highlight', hl_open_first: 'Open a video first.',
-      tool_cursor: 'Cursor (leave drawing)', tool_pen: 'Brush', tool_line: 'Line', tool_arrow: 'Arrow', tool_darrow: 'Dashed arrow — pass', tool_spot: 'Spotlight — everything around is darkened', tool_pos: 'Position: click a player to cut him out, or outline him with the mouse. Then drag him where he should be; wheel — smaller/bigger',
+      tool_cursor: 'Cursor (leave drawing)', tool_pen: 'Brush', tool_line: 'Line', tool_arrow: 'Arrow', tool_curve: 'Freehand arrow', tool_darrow: 'Dashed arrow — pass', tool_spot: 'Spotlight — everything around is darkened', tool_pos: 'Position: click a player to cut him out, or outline him with the mouse. Then drag him where he should be; wheel — smaller/bigger',
       pos_finding: 'Selecting the player…', pos_cutting: 'Cutting out…', pos_download: 'Downloading the selection model… {p}%', pos_fail: 'Could not select the player.', pos_try_lasso: 'Outline the player with the mouse — he will be cut along the outline.',
       pos_drag: 'Player selected — drag him where he should be. Mouse wheel — smaller/bigger.', pos_small: 'The outline is too small — outline the whole player.',
       tool_ellipse: 'Circle / oval', tool_rect: 'Rectangle', tool_ring: 'Player ring', tool_eraser: 'Eraser', tool_text: 'Text: click the frozen frame to write, Enter — done. Drag a label to move it; click it to edit, right-click to delete. Size — the thickness buttons',
@@ -3236,7 +3238,7 @@
   // ======================================================================
   //  Рисование поверх видео
   //  Объект рисунка: { type, color, width(1-3), points[нормализованные 0–1], atTime, erasedAt }
-  //  type: pen | line | arrow | ellipse | rect | ring.  Все координаты нормализованы —
+  //  type: pen | curve | line | arrow | ellipse | rect | ring.  Все координаты нормализованы —
   //  позже такие объекты можно привязать к игроку и двигать вместе с ним (AI-трекинг).
   // ======================================================================
   // Виден ли рисунок в момент tm. Рисунок с паузой (hold) показывается только на своём кадре, пока видео стоит;
@@ -3480,7 +3482,8 @@
   // ---------- сглаживание линии от руки (как в Тренерской) ----------
   // Дрожание руки убирается (упрощение Рамера — Дугласа — Пекера), через оставшиеся точки проводится плавная кривая.
   // Почти прямая линия выпрямляется, почти замкнутая — замыкается. Координаты на входе и выходе — доли кадра (0–1).
-  function smoothStroke(pts, w, h) {
+  function freehand(type) { return type === 'pen' || type === 'curve'; }
+  function smoothStroke(pts, w, h, arrow = false) {
     if (!pts || pts.length < 3) return pts;
     let P = pts.map((p) => [p.x * w, p.y * h]);
     const n = P.length, D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -3498,15 +3501,15 @@
     for (let i = 1; i < n; i++) len += D(P[i], P[i - 1]);
     const chord = D(P[0], P[n - 1]);
     const back = (q) => ({ x: clamp(q[0] / w, 0, 1), y: clamp(q[1] / h, 0, 1) });
-    if (chord > 24) { // почти прямая?
+    if (!arrow && chord > 24) { // почти прямая?
       let dev = 0;
       const ax = P[0][0], ay = P[0][1], bx = P[n - 1][0], by = P[n - 1][1];
       for (let i = 1; i < n - 1; i++) dev = Math.max(dev, Math.abs((by - ay) * P[i][0] - (bx - ax) * P[i][1] + bx * ay - by * ax) / chord);
       if (dev < Math.max(5, chord * 0.035) && len < chord * 1.12) return [back(P[0]), back(P[n - 1])];
     }
-    const closed = len > 90 && chord < Math.max(16, len * 0.09);
+    const closed = !arrow && len > 90 && chord < Math.max(16, len * 0.09);
     // упрощение
-    const eps = Math.max(3.5, w * 0.006);
+    const eps = Math.max(1.5, w * 0.002);
     const keep = new Array(n).fill(false); keep[0] = keep[n - 1] = true;
     const stack = [[0, n - 1]];
     while (stack.length) {
@@ -3603,6 +3606,39 @@
   const TEXT_SIZES = [0.034, 0.045, 0.062];
   const measureCtx = document.createElement('canvas').getContext('2d');
   function textGfx(s) { return { type: 'text', text: s.text || '', style: s.style || 'chip', color: s.color, size: s.size || 0.045, x: s.points[0].x, y: s.points[0].y, opacity: 1 }; }
+  function drawFreehand(c, pts, w, h, lw, arrow) {
+    if (pts.length < 2) return;
+    const tip = pts[pts.length - 1];
+    const x = tip.x * w, y = tip.y * h;
+    let end = pts.length - 1, angle = 0, size = 0;
+    if (arrow) {
+      // Направление берём по последнему участку, чтобы дрожь в конце не разворачивала стрелку.
+      const target = Math.max(4 * lw, w * 0.009);
+      let distance = 0;
+      do {
+        end--;
+        const dx = x - pts[end].x * w, dy = y - pts[end].y * h;
+        distance = Math.hypot(dx, dy);
+        angle = Math.atan2(dy, dx);
+      } while (end > 0 && distance < target);
+      size = Math.min(target, distance * 0.85);
+    }
+    c.beginPath();
+    c.moveTo(pts[0].x * w, pts[0].y * h);
+    for (let i = 1; i < end; i++) {
+      const a = pts[i], b = pts[i + 1];
+      c.quadraticCurveTo(a.x * w, a.y * h, (a.x + b.x) * w / 2, (a.y + b.y) * h / 2);
+    }
+    c.lineTo(x - Math.cos(angle) * size * 0.7, y - Math.sin(angle) * size * 0.7);
+    c.stroke();
+    if (!size) return;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x - size * Math.cos(angle - 0.5), y - size * Math.sin(angle - 0.5));
+    c.lineTo(x - size * Math.cos(angle + 0.5), y - size * Math.sin(angle + 0.5));
+    c.closePath();
+    c.fill();
+  }
   function drawShape(c, s, w, h, base) {
     const pts = s.points;
     if (!pts || !pts.length) return;
@@ -3614,10 +3650,8 @@
     c.strokeStyle = s.color; c.fillStyle = s.color; c.lineWidth = lw; c.lineCap = 'round'; c.lineJoin = 'round';
     const a = pts[0], b = pts[pts.length - 1];
     const ax = a.x * w, ay = a.y * h, bx = b.x * w, by = b.y * h;
-    if (type === 'pen') {
-      c.beginPath();
-      pts.forEach((p, i) => { const x = p.x * w, y = p.y * h; if (i === 0) c.moveTo(x, y); else c.lineTo(x, y); });
-      c.stroke();
+    if (freehand(type)) {
+      drawFreehand(c, pts, w, h, lw, type === 'curve');
     } else if (type === 'line') {
       c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
     } else if (type === 'arrow') {
@@ -3693,7 +3727,7 @@
     const pts = s.points, type = s.type || 'pen';
     const a = pts[0], b = pts[pts.length - 1];
     const ax = a.x * w, ay = a.y * h, bx = b.x * w, by = b.y * h;
-    if (type === 'pen') {
+    if (freehand(type)) {
       let best = Infinity;
       for (let j = 0; j < pts.length - 1; j++) best = Math.min(best, distToSegment(px, py, pts[j].x * w, pts[j].y * h, pts[j + 1].x * w, pts[j + 1].y * h));
       return best;
@@ -3767,7 +3801,7 @@
     const p = getPos(e);
     currentShape = { type: tl === 'darrow' ? 'arrow' : tl, color: brushColor, width: brushWidth, points: [p] };
     if (tl === 'darrow') currentShape.dash = true;
-    if (tl !== 'pen') currentShape.points.push({ x: p.x, y: p.y });
+    if (!freehand(tl)) currentShape.points.push({ x: p.x, y: p.y });
     redraw();
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -3781,7 +3815,7 @@
     if (curTool() === 'eraser') { if (e.buttons === 1) eraseAt(e); return; }
     if (!currentShape) return;
     const p = getPos(e);
-    if (currentShape.type === 'pen') currentShape.points.push(p);
+    if (freehand(currentShape.type)) currentShape.points.push(p);
     else currentShape.points[1] = p;
     redraw();
   });
@@ -3798,11 +3832,11 @@
     const w = canvas.width, h = canvas.height;
     const len = Math.hypot((b.x - a.x) * w, (b.y - a.y) * h);
     let ok = true;
-    if (s.type === 'pen') {
+    if (freehand(s.type)) {
       let pl = 0;
       for (let i = 1; i < s.points.length; i++) pl += Math.hypot((s.points[i].x - s.points[i - 1].x) * w, (s.points[i].y - s.points[i - 1].y) * h);
       ok = pl > 6;
-      if (ok) s.points = smoothStroke(s.points, w, h); // убираем дрожание руки
+      if (ok) s.points = smoothStroke(s.points, w, h, s.type === 'curve'); // убираем дрожание руки
     }
     else if (s.type === 'ring') { if (len < 8) s.points[1] = { x: a.x + 0.045, y: a.y }; } // клик без протяжки — кольцо по умолчанию
     else ok = len > 5;
@@ -4047,6 +4081,7 @@
     tool = name; lastDrawTool = name;
     saveJSON(LS_DRAW, { tool: lastDrawTool, color: brushColor, width: brushWidth, arrow: toolArrow.dataset.tool });
     if (!drawingActive()) enterDrawMode(); else updateDrawUI();
+    if (document.body.classList.contains('relax')) clearRelaxEdges();
   }
   function enterDrawMode() {
     if (hlMode) exitHlMode();
@@ -4110,7 +4145,7 @@
   let flyTimer = 0;
   function setArrowVariant(v) {
     toolArrow.dataset.tool = v;
-    toolArrow.querySelector('use').setAttribute('href', v === 'darrow' ? '#i-arrow-dash' : '#i-arrow');
+    toolArrow.querySelector('use').setAttribute('href', v === 'curve' ? '#i-curve' : v === 'darrow' ? '#i-arrow-dash' : '#i-arrow');
     toolArrow.title = t('tool_' + v);
     arrowFly.querySelectorAll('[data-av]').forEach((b) => b.classList.toggle('on', b.dataset.av === v));
   }
@@ -4132,7 +4167,7 @@
       if (d.color) brushColor = d.color;
       if (d.width) brushWidth = d.width;
       if (d.tool && TOOLS.indexOf(d.tool) > 0) lastDrawTool = d.tool;
-      if (d.arrow === 'darrow' || lastDrawTool === 'darrow') setArrowVariant('darrow'); else setArrowVariant('arrow');
+      setArrowVariant(['curve', 'darrow'].includes(d.arrow) ? d.arrow : 'arrow');
     } else setArrowVariant('arrow');
     customColor.value = /^#[0-9a-f]{6}$/i.test(brushColor) ? brushColor : '#E3343C';
   })();
@@ -5805,7 +5840,7 @@
     const rx = appSettings.workMode === 'relax';
     $('relaxBtn').setAttribute('aria-pressed', String(rx));
     document.body.classList.toggle('relax', rx);
-    if (!rx) document.body.classList.remove('rx-top', 'rx-left', 'rx-right', 'rx-bottom');
+    if (!rx) clearRelaxEdges();
     $('modeNormalBtn').classList.toggle('active', !rx); $('modeRelaxBtn').classList.toggle('active', rx);
     if (!rx) hideClipPop(false);
     fitVideoBox();
@@ -5819,19 +5854,52 @@
   $('modeNormalBtn').addEventListener('click', () => setWorkMode('normal'));
   $('modeRelaxBtn').addEventListener('click', () => setWorkMode('relax'));
   $('relaxBtn').addEventListener('click', () => setWorkMode(appSettings.workMode === 'relax' ? 'normal' : 'relax'));
-  // какие края показывать: мышь у края рабочего места (рисование кистью этого не меняет)
+  let edgeTimeout = 0, pendingEdge = '';
+  function clearRelaxEdges() {
+    clearTimeout(edgeTimeout);
+    pendingEdge = '';
+    document.body.classList.remove('rx-top', 'rx-left', 'rx-right', 'rx-bottom');
+  }
   function relaxZones(x, y, buttons) {
-    if (!document.body.classList.contains('relax') || !mainView.classList.contains('active')) return;
-    if (buttons) return;
-    const r = mainView.getBoundingClientRect(), B = document.body.classList;
+    const B = document.body.classList;
+    if (!B.contains('relax') || !mainView.classList.contains('active') || buttons) return;
+    const r = mainView.getBoundingClientRect();
+    if (drawingActive() && video.paused) {
+      // При рисовании панель открывается только после задержки у самого края.
+      if (B.contains('rx-left') && x < r.left + 86 && y > r.top ||
+          B.contains('rx-top') && y < r.top + 54 ||
+          B.contains('rx-right') && x > r.right - 236 ||
+          B.contains('rx-bottom') && y > r.bottom - 120) return;
+      const edge = y < r.top + 5 && y > r.top - 45 ? 'rx-top'
+        : y > r.bottom - 5 ? 'rx-bottom'
+        : x < r.left + 5 ? 'rx-left'
+        : x > r.right - 5 ? 'rx-right' : '';
+      if (pendingEdge && pendingEdge === edge) return;
+      clearRelaxEdges();
+      if (edge) {
+        pendingEdge = edge;
+        edgeTimeout = setTimeout(() => {
+          pendingEdge = '';
+          if (B.contains('relax') && !isDrawing && video.paused) B.add(edge);
+        }, 300);
+      }
+      return;
+    }
+    if (pendingEdge) clearRelaxEdges();
     const keep = (sel) => { const el = document.activeElement; return !!(el && el.closest && el.closest(sel)); };
     B.toggle('rx-top', (y < r.top + 54 && y > r.top - 60) || keep('#tagBar'));
     B.toggle('rx-left', x < r.left + 86 && y > r.top);
     B.toggle('rx-right', (x > r.right - 236 && y > r.top && y < r.bottom - 120) || keep('#sidePanel'));
-    B.toggle('rx-bottom', y > r.bottom - 120 || dock.classList.contains('collapsed') === false);
+    B.toggle('rx-bottom', y > r.bottom - 120 || !dock.classList.contains('collapsed'));
   }
+  canvas.addEventListener('pointerdown', () => {
+    if (document.body.classList.contains('relax') && drawingActive()) {
+      clearRelaxEdges();
+      hideArrowFly(true);
+    }
+  }, true);
   document.addEventListener('mousemove', (e) => relaxZones(e.clientX, e.clientY, e.buttons));
-  document.addEventListener('mouseleave', () => { if (document.body.classList.contains('relax')) document.body.classList.remove('rx-top', 'rx-left', 'rx-right', 'rx-bottom'); });
+  document.addEventListener('mouseleave', clearRelaxEdges);
   // окно подписи клипа
   let popClip = null, popResume = false;
   function showClipPop(c) {
@@ -6184,20 +6252,20 @@
   // ======================================================================
   const te = (ru, en) => (appSettings.language === 'en' ? en : ru);
   const ED_TOOLS = [
-    ['select', 'cursor', 'V'], ['pen', 'pen', 'B'], ['line', 'line', 'L'], ['arrow', 'arrow', 'W'], ['darrow', 'arrow-dash', 'P'],
+    ['select', 'cursor', 'V'], ['pen', 'pen', 'B'], ['line', 'line', 'L'], ['arrow', 'arrow', 'W'], ['darrow', 'arrow-dash', 'P'], ['curve', 'curve', 'J'],
     ['ellipse', 'circle', 'C'], ['rect', 'square', 'R'], ['spot', 'spot', 'S'], ['ring', 'ring', 'O'], ['pos', 'pos', 'U'], ['player', 'player', 'K'],
     ['text', 'text', 'T'], ['image', 'image', 'I'],
   ];
   const ED_TOOL_NAMES = {
     select: ['Выбор и перемещение', 'Select and move'], pen: ['Карандаш', 'Pen'], line: ['Линия', 'Line'], arrow: ['Стрелка', 'Arrow'],
-    darrow: ['Пунктирная стрелка — передача', 'Dashed arrow — pass'], spot: ['Выделение области', 'Spotlight'],
+    curve: ['Стрелка от руки', 'Freehand arrow'], darrow: ['Пунктирная стрелка — передача', 'Dashed arrow — pass'], spot: ['Выделение области', 'Spotlight'],
     ellipse: ['Эллипс', 'Ellipse'], rect: ['Прямоугольник', 'Rectangle'], ring: ['Кольцо под игроком', 'Player ring'],
     text: ['Текст', 'Text'], image: ['Картинка', 'Image'],
     pos: ['Позиция: щелчок по игроку — вырезать, обвести мышью — вырезать по контуру; потом перетащить, колёсико — размер', 'Position: click a player to cut him out or outline him; then drag, wheel — size'],
     player: ['Подсветка игрока (ИИ): щелчок по рамке игрока или обведите его — программа проследит за ним', 'Player highlight (AI): click a player box or outline him — the program follows him'],
   };
-  const ED_SHAPE_NAMES = { pen: ['Линия от руки', 'Freehand'], line: ['Линия', 'Line'], arrow: ['Стрелка', 'Arrow'], ellipse: ['Эллипс', 'Ellipse'], rect: ['Прямоугольник', 'Rectangle'], ring: ['Кольцо', 'Ring'], spot: ['Выделение области', 'Spotlight'], pos: ['Позиция игрока', 'Player position'] };
-  const ED_SHAPE_ICONS = { pen: 'pen', line: 'line', arrow: 'arrow', ellipse: 'circle', rect: 'square', ring: 'ring', spot: 'spot', pos: 'pos' };
+  const ED_SHAPE_NAMES = { curve: ED_TOOL_NAMES.curve, pen: ['Линия от руки', 'Freehand'], line: ['Линия', 'Line'], arrow: ['Стрелка', 'Arrow'], ellipse: ['Эллипс', 'Ellipse'], rect: ['Прямоугольник', 'Rectangle'], ring: ['Кольцо', 'Ring'], spot: ['Выделение области', 'Spotlight'], pos: ['Позиция игрока', 'Player position'] };
+  const ED_SHAPE_ICONS = { curve: 'curve', pen: 'pen', line: 'line', arrow: 'arrow', ellipse: 'circle', rect: 'square', ring: 'ring', spot: 'spot', pos: 'pos' };
   const ED_LABEL_W = 132;
   let ed = null;
   let edEl = null; // корневой элемент окна
@@ -6838,14 +6906,14 @@
       edC.setPointerCapture(e.pointerId);
       ed.shape = { type: tool === 'darrow' ? 'arrow' : tool, color: ed.color, width: ed.width, points: [p] };
       if (tool === 'darrow') ed.shape.dash = true;
-      if (tool !== 'pen') ed.shape.points.push({ x: p.x, y: p.y });
+      if (!freehand(tool)) ed.shape.points.push({ x: p.x, y: p.y });
       edDraw();
     });
     edC.addEventListener('pointermove', (e) => {
       if (!ed) return;
       const p = edPosFromEvent(e);
       if (ed.shape) {
-        if (ed.shape.type === 'pen') ed.shape.points.push(p); else ed.shape.points[1] = p;
+        if (freehand(ed.shape.type)) ed.shape.points.push(p); else ed.shape.points[1] = p;
         edDraw(); return;
       }
       if (ed.lasso) {
@@ -6927,7 +6995,10 @@
         const len = Math.hypot((b.x - a.x) * W, (b.y - a.y) * H);
         const dpr = W / Math.max(1, edC.clientWidth);
         let ok = true;
-        if (s.type === 'pen') ok = s.points.length > 1;
+        if (freehand(s.type)) {
+          ok = s.points.length > 1;
+          if (ok) s.points = smoothStroke(s.points, W, H, s.type === 'curve');
+        }
         else if (s.type === 'ring') { if (len < 8 * dpr) s.points[1] = { x: a.x + 0.045, y: a.y }; }
         else ok = len > 5 * dpr;
         if (ok) {
@@ -7925,7 +7996,7 @@
     if (e.code === 'KeyG') { e.preventDefault(); edAddReplay(); return; }
     if (e.code === 'KeyH') { e.preventDefault(); edToggleSlow(); return; }
     // инструменты (A, D, Q, E по умолчанию заняты перемоткой — стрелка W, эллипс C)
-    const tl = { KeyV: 'select', KeyB: 'pen', KeyL: 'line', KeyW: 'arrow', KeyP: 'darrow', KeyC: 'ellipse', KeyR: 'rect', KeyS: 'spot', KeyO: 'ring', KeyU: 'pos', KeyK: 'player', KeyT: 'text', KeyI: 'image' }[e.code];
+    const tl = { KeyV: 'select', KeyB: 'pen', KeyL: 'line', KeyW: 'arrow', KeyP: 'darrow', KeyJ: 'curve', KeyC: 'ellipse', KeyR: 'rect', KeyS: 'spot', KeyO: 'ring', KeyU: 'pos', KeyK: 'player', KeyT: 'text', KeyI: 'image' }[e.code];
     if (tl) { e.preventDefault(); edSetTool(tl); }
   }, true);
 
