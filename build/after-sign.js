@@ -46,11 +46,24 @@ function checks(dir) {
   return {bytes,files,verify:lines.join('\n')};
 }
 
+// electron-builder #7921: NSIS can crash (0xc0000005) while dereferencing
+// SHGetKnownFolderPath before customInit. Keep the existing fallback and
+// leave both InstallLocation and the user's explicit /D choice intact.
+function safeUserPath(source) {
+  const block = /      System::Store S\r?\n[\s\S]*?      System::Store L\r?\n/g;
+  const calls = source.match(block);
+  if (calls?.length !== 1 || !calls[0].includes('SHGetKnownFolderPath') ||
+      !source.includes('StrCpy $0 "$LocalAppData\\Programs"')) throw Error('Unsupported user installation template');
+  return source.replace(block,'');
+}
+
 function prepareWindows(ctx) {
   const nsis = require('app-builder-lib/out/targets/nsis/nsisUtil');
   const src = nsis.nsisTemplatesDir;
   const out = fs.mkdtempSync(path.join(path.dirname(ctx.appOutDir),'xv-nsis-'));
   fs.cpSync(src,out,{recursive:true});
+  const multiUser = path.join(out,'multiUser.nsh');
+  fs.writeFileSync(multiUser,safeUserPath(fs.readFileSync(multiUser,'utf8')));
   const section = path.join(out,'installSection.nsh');
   const {bytes,files,verify} = checks(ctx.appOutDir);
   fs.writeFileSync(path.join(ctx.appOutDir,'resources','xv-files.json'),JSON.stringify({bytes,files}));
@@ -73,3 +86,4 @@ exports.default = async ctx => {
 };
 exports.checks = checks;
 exports.extendSection = extendSection;
+exports.safeUserPath = safeUserPath;

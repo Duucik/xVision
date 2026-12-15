@@ -102,3 +102,17 @@ test('Windows upgrade bypasses old uninstall, checks before swap and restores on
   assert.ok(pkg.build.files.includes('update-guard.js'));
   assert.equal(pkg.build.nsis.deleteAppDataOnUninstall,false);
 });
+
+test('safe install path preserves a registered folder and /D on the pinned NSIS template',t=>{
+  let dir;
+  try { dir=require('app-builder-lib/out/targets/nsis/nsisUtil').nsisTemplatesDir; }
+  catch(e) { if(process.platform==='win32' || process.env.GITHUB_ACTIONS) throw e; return t.skip('requires electron-builder'); }
+  const input = fs.readFileSync(path.join(dir,'multiUser.nsh'),'utf8');
+  const patched = require('../build/after-sign').safeUserPath(input);
+  assert.doesNotMatch(patched,/SHGetKnownFolderPath/);
+  assert.match(patched,/StrCpy \$INSTDIR \$perUserInstallationFolder/);
+  assert.match(patched,/GetParameter\} \$R0 "D"/);
+  const section = extendSection(fs.readFileSync(path.join(dir,'installSection.nsh'),'utf8'));
+  assert.ok(section.indexOf('xv-stage.nsh') < section.indexOf('uninstallOldVersion SHELL_CONTEXT'));
+  assert.ok(section.indexOf('xv-commit.nsh') > section.indexOf('!insertmacro installApplicationFiles'));
+});
