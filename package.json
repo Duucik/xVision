@@ -1,6 +1,6 @@
 {
   "name": "hockey-video-analysis-itaa",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "xVision (оформление ITAA) — хоккейная видеоаналитика: нарезка, теги, разметка, экспорт",
   "author": "Дудин Данила",
   "main": "main.js",
@@ -16,13 +16,14 @@
   },
   "devDependencies": {
     "electron": "^31.0.0",
-    "electron-builder": "^24.13.3"
+    "electron-builder": "24.13.3"
   },
   "build": {
     "appId": "com.hockeyanalytics.app.itaa",
     "productName": "xVision ITAA",
     "files": [
       "main.js",
+      "update-guard.js",
       "preload.js",
       "downloader.js",
       "freeze.js",
@@ -150,7 +151,7 @@
       ],
       "artifactName": "xVision-ITAA-${version}-${arch}.${ext}"
     },
-    "afterSign": "build/mac-adhoc-sign.js"
+    "afterSign": "build/after-sign.js"
   },
   "xvProduct": "itaa",
   "repository": "https://github.com/Duucik/xVision"

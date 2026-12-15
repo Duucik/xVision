@@ -5992,7 +5992,7 @@
       ready: 'Версия <b>' + esc(s.version || '') + '</b> скачана. Установится при закрытии программы — или нажмите «Обновить до ' + esc(s.version || '') + '» вверху.',
       error: 'Не удалось проверить: ' + esc(s.error || '') + '.',
     }[s.state] || '';
-    info.innerHTML = cur + msg;
+    info.innerHTML = cur + msg + (s.state === 'ready' && s.error ? '<br>' + esc(s.error) : '');
     $('updCheckBtn').disabled = ['checking', 'downloading', 'ready', 'dev', 'off', 'manual'].includes(s.state);
   }
   // в файле строки перенесены вручную (~100 символов) — склеиваем продолжения, чтобы текст переносился по ширине окна
@@ -6005,7 +6005,10 @@
     if (updS.state !== 'ready') return;
     if (!flushProjectSave(true)) return;
     $('updBtnText').textContent = 'Перезапуск…';
-    await window.api.updateInstall();
+    if (!await window.api.updateInstall()) {
+      renderUpd();
+      toast(updS.error || 'Обновление отложено. Попробуйте ещё раз.', true);
+    }
   });
   $('updCheckBtn').addEventListener('click', async () => { updS = Object.assign(updS, { state: 'checking' }); renderUpd(); const r = await window.api.updateCheck(); if (r) { updS = Object.assign(updS, r); renderUpd(); } });
   async function refreshBeta() {
