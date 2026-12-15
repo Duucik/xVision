@@ -20,7 +20,7 @@ function extendSection(source) {
   source = replaceOnce(source, unpack, '${EndIf}\n'+unpack);
   source = replaceOnce(source, commit, '!include "xv-commit.nsh"\n'+commit);
   // Never force-close another window during an unattended update.
-  return replaceOnce(source, '  ${ifNot} ${UAC_IsInnerInstance}', '  ${ifNot} ${UAC_IsInnerInstance}\n  ${andIfNot} ${isUpdated}');
+  return replaceOnce(source, '  ${ifNot} ${UAC_IsInnerInstance}', '  ${ifNot} ${UAC_IsInnerInstance}\n  ${andIfNot} ${Silent}\n  ${andIfNot} ${isUpdated}');
 }
 
 // All installed payload files are checked against the build output before the switch.

@@ -21,6 +21,11 @@ module.exports = function checkUpgrade() {
     const r = spawnSync(installer, [...args,'/S'], {windowsHide:true,timeout:180000});
     if (fs.existsSync(log)) console.log(fs.readFileSync(log,'utf8'));
     if (r.error) throw r.error;
+    if (r.status > 255) {
+      console.log('Installer crashed',r.status.toString(16));
+      const events = spawnSync('wevtutil.exe', ['qe','Application','/q:*[System[(EventID=1000)]]','/rd:true','/c:2','/f:text'],{encoding:'utf8', windowsHide:true});
+      console.log((events.stdout || '').slice(0,2000));
+    }
     return r.status;
   };
   assert.equal(install(),0,'initial installation');
