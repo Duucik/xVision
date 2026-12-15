@@ -31,12 +31,31 @@ module.exports = function checkUpgrade() {
   assert.equal(install(),0,'initial installation');
   const exe = path.join(dir,'xVision ITAA.exe');
   assert.ok(fs.existsSync(exe),'missing exe');
-  const sentinel = path.join(data,'test-project.json');
-  fs.writeFileSync(sentinel,'keep');
+  const migration = require('./check-migration');
+  const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH,'utf8'));
+  const historical = version === '1.8.1' && env.GITHUB_EVENT_NAME === 'workflow_dispatch' && String(event.inputs?.check_only)==='true';
+  if (historical) {
+    const tmp = fs.mkdtempSync(path.join(env.RUNNER_TEMP,'xv-upgrade-'));
+    migration.checkRollback(tmp);
+    migration.installBaseline(dir,tmp);
+  }
+  const baseline = historical ? '1.7.9' : version;
+  const samples = new Map([
+    ['projects/1234567890abcdef1234.json', JSON.stringify({videoPath:'test.mp4',clips:[{start:1,end:3}]})],
+    ['coach/library.json', JSON.stringify({exercises:[{title:'Test'}]})],
+    ['settings.json', JSON.stringify({language:'ru'})]
+  ]);
+  for (const [name,text] of samples) {
+    const file = path.join(data,name);
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,text);
+  }
   const old = 'xv-old-installation.txt';
   fs.writeFileSync(path.join(dir,old),'previous');
   fs.mkdirSync(stage);
-  assert.notEqual(install('--updated'),0,'must defer if staging path is already occupied');
+  assert.equal(install('--updated'),2,'must defer if staging path is already occupied');
+  assert.match(fs.readFileSync(log,'utf8'),/deferred: cannot create staging directory/);
+  assert.equal(migration.installedVersion(dir),baseline);
   assert.ok(fs.existsSync(exe));
   assert.equal(fs.readFileSync(path.join(dir,old),'utf8'),'previous');
   assert.ok(!fs.existsSync(previous));
@@ -45,7 +64,10 @@ module.exports = function checkUpgrade() {
   assert.ok(fs.existsSync(exe));
   assert.ok(fs.existsSync(path.join(previous,'xVision ITAA.exe')));
   assert.equal(fs.readFileSync(path.join(previous,old),'utf8'),'previous');
-  assert.equal(fs.readFileSync(sentinel,'utf8'),'keep');
+  assert.equal(migration.installedVersion(previous),baseline);
+  assert.equal(migration.installedVersion(dir),version);
+  for (const [name,text] of samples) assert.equal(fs.readFileSync(path.join(data,name),'utf8'),text);
+  console.log('Verified upgrade '+baseline+' -> '+version+' with intact projects, coach library and settings');
   assert.equal(fs.readFileSync(path.join(dir,'.xv-activated'),'ascii'),version);
   assert.ok(!fs.existsSync(stage));
   assert.match(fs.readFileSync(log,'utf8'),/verified[\s\S]+activated/);
