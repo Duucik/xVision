@@ -40,7 +40,7 @@ function videoTiming(buf) {
 }
 
 function parseVkList(txt, baseUrl) {
-  const out = { items: [], total: 0, start: '', ok: false };
+  const out = { items: [], total: 0, start: '', ok: false, ended: /#EXT-X-ENDLIST/.test(txt) };
   const m = /#EXT-X-VK-PLAYBACK-DURATION:(\d+)/.exec(txt); if (m) out.total = parseInt(m[1], 10);
   const s0 = /#EXT-X-VK-START-TIME:(\S+)/.exec(txt); if (s0) out.start = s0[1];
   const lines = txt.split(/\r?\n/);
@@ -91,12 +91,22 @@ function createStream({ url, headers, fetchBuf, fetchText, state, onProgress }) 
     return null;
   }
   async function* gen() {
-    let lastProg = 0;
+    let lastProg = 0, stalledAt = 0;
     while (!stopped) {
       let L = null; try { L = await refreshList(false); } catch (e) { L = list; }
       const has = !!(L && L.items.length);
       const winStart = has ? L.items[0].t : Infinity, winEnd = has ? L.items[L.items.length - 1].t : -1;
-      if (has && state.pos > winEnd) { state.live = true; await sleep(1000); try { await refreshList(true); } catch (e) {} continue; } // на живом краю — ждём новые
+      if (has && state.pos > winEnd) {
+        if (L.ended) { rs.broadcastEnded = true; return; }
+        // Some providers freeze the final sliding window instead of closing it.
+        // Re-resolve the source through LiveSession, preserving the last VK position.
+        if (!stalledAt) stalledAt = Date.now();
+        if (Date.now() - stalledAt >= 45000) throw new Error('Поток VK не обновляется.');
+        state.live = true;
+        await sleep(1000);
+        continue;
+      }
+      stalledAt = 0;
       let t = state.pos, buf = await getSeg(t);
       if (!buf && state.relativeNext != null && state.relativeNext !== t) {
         t = state.relativeNext;

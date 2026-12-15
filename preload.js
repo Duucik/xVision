@@ -65,6 +65,8 @@ contextBridge.exposeInMainWorld('api', {
   cameraStart: () => ipcRenderer.invoke('camera-start'),
   cameraWrite: (vod, bytes) => ipcRenderer.invoke('camera-write', vod, bytes),
   cameraStop: vod => ipcRenderer.invoke('camera-stop', vod),
+  liveWait: opts => ipcRenderer.invoke('live-wait', opts),
+  liveWaitStop: finish => ipcRenderer.invoke('live-wait-stop', finish === true),
   liveStart: (opts) => ipcRenderer.invoke('live-start', opts),
   liveResume: (opts) => ipcRenderer.invoke('live-resume', opts),
   liveState: () => ipcRenderer.invoke('live-state'),
