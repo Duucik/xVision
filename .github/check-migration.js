@@ -7,7 +7,10 @@ const {createHash} = require('node:crypto');
 
 function installedVersion(dir) {
   const asar = require('@electron/asar');
-  const json = asar.extractFile(path.join(dir,'resources','app.asar'),'package.json');
+  // Different versions occupy the very same path during a real upgrade.
+  const archive = path.join(dir,'resources','app.asar');
+  asar.uncache(archive);
+  const json = asar.extractFile(archive,'package.json');
   return JSON.parse(json.toString()).version;
 }
 
