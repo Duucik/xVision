@@ -140,7 +140,7 @@ class LiveSession extends EventEmitter {
       feed.on('error', end); feed.on('end', () => end()); feed.on('close', () => end());
       feed.pipe(ff.stdin, { end: false });
     }
-    const done = () => { if (--left > 0) return; this.lastLog = log.trim(); this._runEnded(); };
+    const done = () => { if (--left > 0) return; this.lastLog = log.trim(); this._runEnded(null, !!feed?.broadcastEnded); };
     if (src) {
       src.stdout.pipe(ff.stdin);
       ff.stdin.on('error', () => {});

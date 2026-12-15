@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, utilityProcess, shell, screen, net, clipboard, safeStorage, Menu } = require('electron');
+const { app, BrowserWindow, powerSaveBlocker, ipcMain, dialog, utilityProcess, shell, screen, net, clipboard, safeStorage, Menu } = require('electron');
 const IS_MAC = process.platform === 'darwin';
 const path = require('path');
 const fs = require('fs');
@@ -419,6 +419,11 @@ function createWindow() {
     });
     if (choice === 1) event.preventDefault(); // Electron: разрешить закрытие вопреки запрету страницы
   });
+  win.on('close', event => {
+    if (waitingJob?.owner !== win.webContents) return;
+    event.preventDefault();
+    win.webContents.send('live-status', { phase: 'wait', stage: 'closing' });
+  });
   hookUiZoom(win);
   watchFirstPaint(win);
   win.maximize();
@@ -808,18 +813,23 @@ const busyRecordings = new Set();
 function liveSafe(name) { return String(name || 'Трансляция').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Трансляция'; }
 // YouTube теперь требует движок JavaScript для разбора страницы. Его роль может сыграть сама программа (Electron = Node.js).
 let ytUseJs = false;
-function ytJson(bin, url, cookiesBrowser, timeoutMs) {
+function ytJson(bin, url, cookiesBrowser, timeoutMs, signal) {
+  if (signal?.aborted) return Promise.resolve({ ok: false, cancelled: true });
   return new Promise((resolve) => {
     const args = ['-J', '--no-warnings', '--no-playlist'];
+    // A scheduled event may have metadata but no playable formats yet.
+    if (signal) args.push('--ignore-no-formats-error');
     const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' });
     if (ytUseJs && /youtu\.?be/i.test(url)) { args.push('--js-runtimes', 'node:' + process.execPath); env.ELECTRON_RUN_AS_NODE = '1'; }
     if (cookiesBrowser) args.push('--cookies-from-browser', cookiesBrowser);
     args.push(url);
     let out = '', err = '', done = false, proc;
-    const fin = (r) => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
+    const abort = () => { downloader.killTree(proc); fin({ ok: false, cancelled: true }); };
+    const fin = (r) => { if (done) return; done = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); resolve(r); };
     try { proc = spawn(bin, args, { windowsHide: true, env }); }
     catch (e) { return resolve({ ok: false, error: e.message }); }
     const timer = setTimeout(() => { downloader.killTree(proc); fin({ ok: false, kind: 'network', error: 'площадка долго не отвечает' }); }, timeoutMs || 90000);
+    signal?.addEventListener('abort', abort, { once: true });
     proc.stdout.on('data', (d) => { out += d; });
     proc.stderr.on('data', (d) => { err = (err + d).slice(-3000); });
     proc.on('error', (e) => fin({ ok: false, error: e.message }));
@@ -867,7 +877,7 @@ function liveState() {
   if (!liveSess) return { active: false };
   return Object.assign({ active: !['stopped', 'error', 'ended'].includes(liveSess.state) }, liveSess.status(), liveMeta || {});
 }
-async function liveBegin(opts, dir, meta, first) {
+async function liveBegin(opts, dir, meta, first, job) {
   const bin = await downloader.ensureYtDlp(loaderBinDir(), null, false, loaderOpts());
   let pre = first || null;
   // VK с начала эфира: позиция (мс от начала трансляции) — помним её, чтобы после обрыва продолжить ровно с того же места
@@ -879,6 +889,8 @@ async function liveBegin(opts, dir, meta, first) {
     if (!r) r = await ytJson(bin, meta.url, opts.cookiesBrowser, 60000);
     if (!r.ok) return { ok: false, error: r.error, ended: /not currently live|has ended|offline|не в эфире|is not live/i.test(r.error || '') };
     const info = r.info;
+    if (job && run > 1 && ['was_live', 'post_live'].includes(info.live_status))
+      return { ok: false, ended: true, error: 'Трансляция закончилась.' };
     if (dvr) {
       const fo = vkOndemandFormat(info, opts.quality);
       if (fo) {
@@ -898,8 +910,10 @@ async function liveBegin(opts, dir, meta, first) {
     if (!f) return { ok: false, error: 'площадка не отдала поток в подходящем виде' };
     return { ok: true, url: f.url, headers: f.http_headers || {} };
   };
-  if (liveState().active) return { ok: false, error: 'Уже идёт запись.' };
+  if (job?.signal.aborted) return { ok: false, cancelled: true };
+  if (liveState().active || (waitingJob && waitingJob !== job)) return { ok: false, kind: 'busy', error: 'Уже идёт запись.' };
   liveSess = new live.LiveSession({ dir, ffmpeg: ffmpegPath, resolve });
+  if (job) job.session = liveSess;
   liveMeta = meta;
   liveSess.on('status', (st) => liveSend(Object.assign({ active: !['stopped', 'error'].includes(st.state) }, st, liveMeta)));
   liveSess.start();
@@ -909,20 +923,32 @@ async function liveBegin(opts, dir, meta, first) {
     const t0 = Date.now();
     const iv = setInterval(() => {
       const s0 = sess.status();
-      if (s0.segs >= 2 || ['error', 'ended', 'stopped'].includes(s0.state) || Date.now() - t0 > 120000) { clearInterval(iv); resolve2(s0); }
+      if (s0.segs >= (job ? 1 : 2) || ['error', 'ended', 'stopped'].includes(s0.state) || Date.now() - t0 > 120000) { clearInterval(iv); resolve2(s0); }
     }, 300);
   });
   if (dvr) saveMeta();
   if (st.segs < 1) {
     await sess.stop();
     if (liveSess === sess) { liveSess = null; liveMeta = null; }
-    return { ok: false, error: st.error || 'поток не пошёл — попробуйте ещё раз' };
+    if (job) {
+      // Only remove an empty attempt. Never delete segments or an existing recording.
+      try {
+        const files = fs.readdirSync(dir);
+        if (files.length === 1 && files[0] === 'live.json') {
+          fs.unlinkSync(path.join(dir, 'live.json'));
+          fs.rmdirSync(dir);
+        }
+      } catch {}
+      if (/no space left|disk full|permission denied|ENOENT|EACCES/i.test(st.error || ''))
+        return { ok: false, kind: 'disk', error: st.error };
+    }
+    return { ok: false, kind: 'starting', error: st.error || 'поток не пошёл — попробуйте ещё раз' };
   }
   return { ok: true, vod: sess.vod, dir, title: meta.title, url: meta.url, fromStart: !!dvr };
 }
 // Camera data is a continuous WebM stream. Only the window that started it may append chunks.
 ipcMain.handle('camera-start', event => {
-  if (liveState().active) throw new Error('Сначала завершите текущую запись.');
+  if (waitingJob || liveState().active) throw new Error('Сначала завершите текущую запись.');
   let settings = defaultSettings();
   try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))); } catch {}
   const root = path.join(settings.downloadsFolder || defaultDownloadsFolder(), 'Записи');
@@ -961,7 +987,41 @@ ipcMain.handle('camera-write', async (event, vod, bytes) => {
 ipcMain.handle('camera-stop', (event, vod) => {
   if (liveSess?.owner === event.sender && liveSess.vod === vod) return liveSess.stop();
 });
-ipcMain.handle('live-start', async (event, opts) => {
+let waitingJob = null;
+const { LiveWait, shouldWait } = require('./live-wait');
+ipcMain.handle('live-start', (event, opts) => {
+  if (waitingJob) return { ok: false, kind: 'busy', error: 'Уже идёт ожидание или запись.' };
+  return startBroadcast(event, opts);
+});
+ipcMain.handle('live-wait-stop', (event, finish) => {
+  if (waitingJob?.owner !== event.sender) return;
+  if (waitingJob.phase === 'recording') return finish ? waitingJob.session.stop() : undefined;
+  waitingJob.cancel();
+});
+ipcMain.handle('live-wait', async (event, opts) => {
+  if (waitingJob || liveState().active) return { ok: false, kind: 'busy', error: 'Уже идёт ожидание или запись.' };
+  const owner = event.sender;
+  const job = waitingJob = new LiveWait(owner, (stage, detail) => {
+    if (!owner.isDestroyed()) owner.send('live-status', { phase: 'wait', stage, kind: detail?.kind, note: detail?.note });
+  });
+  const cancel = () => job.cancel();
+  owner.once('destroyed', cancel);
+  owner.once('render-process-gone', cancel);
+  let blocker;
+  try {
+    blocker = powerSaveBlocker.start('prevent-app-suspension');
+    return await job.run(
+      task => startBroadcast(event, opts, task),
+      vod => saveBroadcast(event, { vod })
+    );
+  } finally {
+    owner.removeListener('destroyed', cancel);
+    owner.removeListener('render-process-gone', cancel);
+    waitingJob = null;
+    if (blocker != null) powerSaveBlocker.stop(blocker);
+  }
+});
+async function startBroadcast(event, opts, job) {
   if (liveSess && !['stopped', 'error', 'ended'].includes(liveSess.state)) return { ok: false, kind: 'busy', error: 'Уже идёт запись другой трансляции — сначала завершите её.' };
   if (currentDownload) return { ok: false, kind: 'busy', error: 'Сейчас идёт загрузка видео по ссылке — дождитесь её конца.' };
   const match = vkLinks.parse(opts && opts.url);
@@ -972,28 +1032,34 @@ ipcMain.handle('live-start', async (event, opts) => {
   let bin;
   try { send('Готовлю загрузчик…'); bin = await downloader.ensureYtDlp(loaderBinDir(), (t) => send(t), false, loaderOpts()); }
   catch (e) { return { ok: false, kind: 'loader', error: e.message || String(e) }; }
+  if (job?.signal.aborted) return { ok: false, cancelled: true };
   send('Получаю трансляцию…');
-  let r = await ytJson(bin, url, opts.cookiesBrowser, 90000);
-  if (!r.ok && /unsupported|extractor|unable to extract/i.test(r.error || '')) { // свежий загрузчик часто помогает
+  let r = await ytJson(bin, url, opts.cookiesBrowser, 90000, job?.signal);
+  if (!r.ok && !job?.refreshed && /unsupported|extractor|unable to extract/i.test(r.error || '')) { // свежий загрузчик часто помогает
+    if (job) job.refreshed = true;
     send('Обновляю загрузчик…');
-    try { await downloader.ensureYtDlp(loaderBinDir(), null, true, loaderOpts()); r = await ytJson(bin, url, opts.cookiesBrowser, 90000); } catch (e) {}
+    try { await downloader.ensureYtDlp(loaderBinDir(), null, true, loaderOpts()); r = await ytJson(bin, url, opts.cookiesBrowser, 90000, job?.signal); } catch (e) {}
   }
   // YouTube без движка JavaScript может не отдать поток — пробуем ещё раз, движком служит сама программа
-  if (/youtu\.?be/i.test(url) && !ytUseJs && (!r.ok || !livePickFormat(r.info, opts.quality))) {
+  if (!job?.signal.aborted && !(job && !r.ok && shouldWait(r)) && r.info?.live_status !== 'is_upcoming' && /youtu\.?be/i.test(url) && !ytUseJs && (!r.ok || !livePickFormat(r.info, opts.quality))) {
     send('Получаю трансляцию YouTube…');
     ytUseJs = true;
-    const r2 = await ytJson(bin, url, opts.cookiesBrowser, 90000);
+    const r2 = await ytJson(bin, url, opts.cookiesBrowser, 90000, job?.signal);
     if (r2.ok && livePickFormat(r2.info, opts.quality)) r = r2; else ytUseJs = false;
   }
   if (!r.ok) return { ok: false, kind: r.kind || 'other', error: /confirm you.?re not a bot|sign in/i.test(r.error || '') ? 'YouTube просит войти в аккаунт — выберите браузер, где вы вошли в YouTube, в поле «Вход в аккаунт».' : r.error };
   const info = r.info;
   if (info.live_status === 'is_upcoming') return { ok: false, kind: 'upcoming', error: 'Трансляция ещё не началась — подключитесь, когда она пойдёт.' };
+  if (job && !info.is_live && info.live_status !== 'was_live' && info.live_status !== 'post_live' &&
+      (/^vk$/i.test(info.extractor || '') && /\/live-?\d+_\d+/.test(match.text) && !info.duration && !info.formats?.length))
+    return { ok: false, kind: 'upcoming' };
+  if (job && info.is_live && !livePickFormat(info, opts.quality)) return { ok: false, kind: 'starting' };
   if (!info.is_live) return { ok: false, kind: 'notlive', error: 'Это уже не прямой эфир — готовую запись откройте через «По ссылке».' };
   let settings = defaultSettings();
   try { settings = Object.assign(settings, JSON.parse(fs.readFileSync(settingsPath(), 'utf-8'))); } catch (e) {}
   const d = new Date(), pad = (n) => String(n).padStart(2, '0');
   const title = liveSafe(info.title || info.fulltitle || info.id);
-  const dir = path.join(settings.downloadsFolder || defaultDownloadsFolder(), 'Трансляции', liveSafe(title + ' ' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + '-' + pad(d.getMinutes()) + '-' + pad(d.getSeconds()) + '-' + d.getMilliseconds()));
+  const dir = path.join(settings.downloadsFolder || defaultDownloadsFolder(), 'Трансляции', liveSafe(title.slice(0, 52) + ' ' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + '-' + pad(d.getMinutes()) + '-' + pad(d.getSeconds()) + '-' + d.getMilliseconds()));
   const meta = { url, title, extractor: info.extractor || '', startedAt: Date.now(), quality: opts.quality || '720' };
   // с начала эфира: у VK — проверяем, что прошлые кусочки доступны
   let fromStartNote = '';
@@ -1002,16 +1068,25 @@ ipcMain.handle('live-start', async (event, opts) => {
     let ok = false;
     if (fo) { send('Проверяю запись эфира с начала…'); try { ok = (await vkdvr.probe(netText, fo.url, fo.http_headers || {})).ok; } catch (e) {} }
     if (ok) meta.dvr = { pos: 0 };
+    else if (job && /^vk$/i.test(info.extractor || '')) {
+      fromStartNote = 'VK пока не отдаёт начало эфира. Запись идёт с момента подключения.';
+    }
     else if (/^vk$/i.test(info.extractor || '')) return { ok: false, error: 'Не удалось получить начало эфира VK. Повторите подключение или снимите галочку «С начала трансляции», чтобы записывать с текущего момента.' };
     else fromStartNote = 'С начала эфира пока можно только для VK Видео — запись идёт с текущего момента.';
   }
-  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'live.json'), JSON.stringify(meta, null, 1)); } catch (e) { return { ok: false, kind: 'disk', error: 'Не удалось создать папку записи: ' + e.message }; }
+  if (job?.signal.aborted) return { ok: false, cancelled: true };
+  try {
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'live.json'), JSON.stringify(meta, null, 1));
+  } catch (e) { return { ok: false, kind: 'disk', error: 'Не удалось создать папку записи: ' + e.message }; }
   send('Подключаюсь к эфиру…');
-  try { const res = await liveBegin(opts, dir, meta, r); if (res.ok && fromStartNote) res.note = fromStartNote; return res; }
+  try { const res = await liveBegin(opts, dir, meta, r, job); if (res.ok && fromStartNote) res.note = fromStartNote; return res; }
   catch (e) { return { ok: false, kind: e.kind || 'other', error: e.message || String(e) }; }
-});
+}
 // продолжить запись в ту же папку (программу закрывали или эфир прерывался)
 ipcMain.handle('live-resume', async (event, { dir, cookiesBrowser }) => {
+  if (waitingJob) return { ok: false, kind: 'busy', error: 'Уже идёт ожидание или запись.' };
   if (liveSess && !['stopped', 'error', 'ended'].includes(liveSess.state)) return { ok: false, kind: 'busy', error: 'Уже идёт запись другой трансляции.' };
   let meta; try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'live.json'), 'utf8')); } catch (e) { return { ok: false, error: 'Это не папка записи трансляции.' }; }
   if (meta.camera) return { ok: false, error: 'Сохраните эту запись в MP4 и начните новую съёмку.' };
@@ -1031,14 +1106,15 @@ ipcMain.handle('live-stop', async () => {
   return Object.assign({ ok: true }, st);
 });
 // склеить запись в обычный MP4 и перенести на него разбор (клипы, рисунки)
-ipcMain.handle('live-finalize', async (event, { vod, projectsFolder }) => {
+ipcMain.handle('live-finalize', saveBroadcast);
+async function saveBroadcast(event, { vod, projectsFolder }) {
   const dir = path.resolve(path.dirname(vod));
   if (busyRecordings.has(dir)) return { ok: false, error: 'Запись уже сохраняется.' };
   busyRecordings.add(dir);
   try { return await finalizeRecording(event, vod, projectsFolder, dir); }
   catch (e) { return { ok: false, error: e.message }; }
   finally { busyRecordings.delete(dir); }
-});
+}
 async function finalizeRecording(event, vod, projectsFolder, dir) {
   if (liveSess && liveSess.dir === dir && !['stopped', 'error', 'ended'].includes(liveSess.state)) await liveSess.stop();
   const meta = JSON.parse(fs.readFileSync(path.join(dir, 'live.json'), 'utf8'));
@@ -1560,6 +1636,11 @@ ipcMain.handle('coach-open-url', async (event, url) => { if (/^https?:\/\//i.tes
 
 let liveQuitting = false;
 app.on('before-quit', (e) => {
+  if (waitingJob && !waitingJob.owner.isDestroyed()) {
+    e.preventDefault();
+    waitingJob.notify('closing');
+    return;
+  }
   aiKill();
   if (currentDownload && currentDownload.proc) downloader.killTree(currentDownload.proc);
   if (liveSess?.owner && !liveSess.stopping && liveSess.ff) {
