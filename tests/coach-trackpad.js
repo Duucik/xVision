@@ -34,7 +34,7 @@ test('rink switching preserves independent drawings and undo stacks, enforces th
   assert.equal(ctx.boardsOf({ objects: [] }).length, 1);
 });
 
-test('mac horizontal trackpad events coalesce, preserving vertical scroll and pinch', () => {
+test('mac trackpad seek reverses both horizontal directions, preserving vertical scroll and pinch', () => {
   let listener, tick, value = 0;
   const surface = { isConnected: true, clientWidth: 800, addEventListener(type, cb) { listener = cb; } };
   const ctx = { document: { documentElement: { classList: { contains: () => true } } },
@@ -49,8 +49,8 @@ test('mac horizontal trackpad events coalesce, preserving vertical scroll and pi
   assert.equal(wheel(1, 25), false);
   assert.equal(wheel(50, 0, true), false);
   assert.equal(wheel(45, 1), true);
-  wheel(55, 0); tick(); assert.equal(value, 1);
-  wheel(-120, 0); tick(); assert.ok(value < 0);
+  wheel(55, 0); tick(); assert.equal(value, -1);
+  wheel(-125, 0); tick(); assert.equal(value, 0.25);
 });
 
 test('library export and import preserve shared videos, all exercises and training references', async t => {

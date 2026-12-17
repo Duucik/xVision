@@ -2884,7 +2884,7 @@
       e.preventDefault();
       e.stopPropagation();
       const pixels = e.deltaX * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? surface.clientWidth : 1);
-      pending += pixels / 100;
+      pending -= pixels / 100;
       if (!frame) frame = requestAnimationFrame(() => {
         const delta = pending; pending = frame = 0;
         if (surface.isConnected && canSeek()) seek(delta);
