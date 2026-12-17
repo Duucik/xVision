@@ -1,13 +1,7 @@
 ; xVision — дополнение к установщику (electron-builder подключает этот файл сам).
 ;
-; Обновление поверх старой версии:
-;  * копию с тем же идентификатором приложения electron-builder удаляет сам — перед установкой новой
-;    он запускает старый деинсталлятор с ключами /KEEP_APP_DATA --updated (данные пользователя не трогаются);
-;  * здесь мы дополнительно находим и удаляем копии, поставленные раньше под другими названиями
-;    (xVision, duucikvision, Hockey Video Analysis), если они записаны в Windows под другим ключом.
-;
-; Данные пользователя — горячие клавиши, теги, шаги перемотки, настройки, проекты разметки, скачанная модель ИИ —
-; хранятся отдельно от программы, в %APPDATA%\hockey-video-analysis-itaa, и при обновлении не удаляются.
+; Защищённое обновление выполняют xv-stage.nsh и xv-commit.nsh в секции установки.
+; Данные пользователя хранятся отдельно в %APPDATA%\hockey-video-analysis-itaa.
 
 !include LogicLib.nsh
 !include FileFunc.nsh
@@ -30,6 +24,10 @@
   ; ---------- тёмные внутренние страницы ----------
   ; Внешнее окно (полоса с кнопками внизу) и всё содержимое текущей страницы перекрашиваются в цвета программы.
   Function xvDarkOuter
+    IfSilent 0 +2
+      Return
+    StrCmp $HWNDPARENT 0 0 +2
+      Return
     Push $0
     SetCtlColors $HWNDPARENT "F2F2F4" "0D0E10"
     GetDlgItem $0 $HWNDPARENT 1028 ; строка с названием внизу слева
@@ -39,6 +37,10 @@
   FunctionEnd
 
   Function xvDarkPage
+    IfSilent 0 +2
+      Return
+    StrCmp $HWNDPARENT 0 0 +2
+      Return
     Push $0
     Push $1
     Push $2
@@ -94,6 +96,10 @@
   ; Страница выбора папки: своего «показа» у неё в electron-builder нет,
   ; но эта функция Windows вызывается сразу при открытии страницы — там и перекрашиваем.
   Function .onVerifyInstDir
+    IfSilent 0 +2
+      Return
+    StrCmp $HWNDPARENT 0 0 +2
+      Return
     Call xvDarkPage
   FunctionEnd
 !macroend
@@ -136,6 +142,10 @@
   FunctionEnd
 
   Function xvFinishShow
+    IfSilent 0 +2
+      Return
+    StrCmp $HWNDPARENT 0 0 +2
+      Return
     Call xvDarkOuter
     ; на тёмном фоне у флажков Windows рисует чёрный текст — переводим их в простой стиль, тогда цвет текста применяется
     System::Call 'uxtheme::SetWindowTheme(p $mui.FinishPage.Run, w " ", w " ")'
@@ -155,121 +165,21 @@
 
 !macroend
 
-!define XV_UNINST_ROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall"
-
-; Удалить старые копии из одного раздела реестра (HKCU — «для меня», HKLM — «для всех пользователей»)
-!macro xvRemoveOldCopiesIn ROOT
-  StrCpy $R9 0   ; номер ключа при переборе
-  StrCpy $R0 0   ; защита от бесконечного цикла
-  ${Do}
-    IntOp $R0 $R0 + 1
-    ${If} $R0 > 500
-      ${Break}
-    ${EndIf}
-    ClearErrors
-    EnumRegKey $R8 ${ROOT} "${XV_UNINST_ROOT}" $R9
-    ${If} ${Errors}
-    ${OrIf} $R8 == ""
-      ${Break}
-    ${EndIf}
-    IntOp $R9 $R9 + 1
-    ${If} $R8 == "${UNINSTALL_APP_KEY}"
-      ${Continue} ; эту копию обновит сам electron-builder
-    ${EndIf}
-
-    ; наша ли это программа: название начинается с одного из прежних имён
-    ReadRegStr $R7 ${ROOT} "${XV_UNINST_ROOT}\$R8" "DisplayName"
-    StrCpy $R6 "0"
-    StrCpy $R5 $R7 7
-    ${If} $R5 == "xVision"
-      StrCpy $R6 "1"
-    ${EndIf}
-    StrCpy $R5 $R7 12
-    ${If} $R5 == "duucikvision"
-      StrCpy $R6 "1"
-    ${EndIf}
-    StrCpy $R5 $R7 21
-    ${If} $R5 == "Hockey Video Analysis"
-    ${OrIf} $R5 == "hockey-video-analysis"
-      StrCpy $R6 "1"
-    ${EndIf}
-    ${If} $R6 != "1"
-      ${Continue}
-    ${EndIf}
-
-    ; путь к деинсталлятору: в строке удаления он стоит первым, обычно в кавычках
-    ReadRegStr $R5 ${ROOT} "${XV_UNINST_ROOT}\$R8" "UninstallString"
-    ReadRegStr $R4 ${ROOT} "${XV_UNINST_ROOT}\$R8" "InstallLocation"
-    StrCpy $R3 $R5 1
-    ${If} $R3 == '"'
-      StrCpy $R3 $R5 "" 1
-      StrCpy $R2 0
-      ${Do}
-        StrCpy $R1 $R3 1 $R2
-        ${If} $R1 == '"'
-        ${OrIf} $R1 == ""
-          ${Break}
-        ${EndIf}
-        IntOp $R2 $R2 + 1
-      ${Loop}
-      StrCpy $R3 $R3 $R2
-    ${Else}
-      StrCpy $R3 $R5
-    ${EndIf}
-    ${If} $R4 == ""
-      ${GetParent} $R3 $R4
-    ${EndIf}
-
-    ; ещё одна проверка, что это деинсталлятор electron-builder («Uninstall <имя>.exe»), а не чужая программа
-    ${GetFileName} $R3 $R2
-    StrCpy $R2 $R2 9
-    ${If} $R2 != "Uninstall"
-      ${Continue}
-    ${EndIf}
-
-    ${If} ${FileExists} "$R3"
-      !if "${ROOT}" == "HKLM"
-        StrCpy $R1 "/allusers"
-      !else
-        StrCpy $R1 "/currentuser"
-      !endif
-      ; /S — без окон; /KEEP_APP_DATA и --updated — не трогать данные пользователя; _?= — дождаться окончания
-      ExecWait '"$R3" /S /KEEP_APP_DATA --updated $R1 _?=$R4'
-      Delete "$R3"
-      RMDir "$R4"
-    ${EndIf}
-    ; запись в «Программах и компонентах» могла остаться — убираем её
-    DeleteRegKey ${ROOT} "${XV_UNINST_ROOT}\$R8"
-    ClearErrors
-    ReadRegStr $R7 ${ROOT} "${XV_UNINST_ROOT}\$R8" "DisplayName"
-    ${If} ${Errors}
-      StrCpy $R9 0 ; ключ удалён — нумерация сдвинулась, перебираем заново
-    ${EndIf}
-  ${Loop}
-!macroend
-
 !macro customInit
-  Push $R0
-  Push $R1
-  Push $R2
-  Push $R3
-  Push $R4
-  Push $R5
-  Push $R6
-  Push $R7
-  Push $R8
-  Push $R9
-  ; версия ITAA ставится рядом с обычной xVision — чужие копии не удаляем
-  Pop $R9
-  Pop $R8
-  Pop $R7
-  Pop $R6
-  Pop $R5
-  Pop $R4
-  Pop $R3
-  Pop $R2
-  Pop $R1
-  Pop $R0
+  ; Silent installers have no page controls. Record startup before file operations.
+  SetShellVarContext current
+  CreateDirectory "$APPDATA\hockey-video-analysis-itaa"
+  ClearErrors
+  FileOpen $0 "$APPDATA\hockey-video-analysis-itaa\install-log.txt" a
+  ${IfNot} ${Errors}
+    FileSeek $0 0 END
+    FileWrite $0 "v${VERSION} installer initialized$\r$\n"
+    FileClose $0
+  ${EndIf}
+  ${If} $installMode == "all"
+    SetShellVarContext all
+  ${EndIf}
+  ClearErrors
 !macroend
 
 ; Ярлык в меню «Пуск» для компьютеров, где окно программы остаётся чёрным: запуск без видеокарты

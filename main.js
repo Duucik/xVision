@@ -103,6 +103,9 @@ function watchFirstPaint(win) {
         const blank = looksBlank(img);
         startLog('проверка отрисовки:', blank ? 'ПУСТО' : 'ok', JSON.stringify(img && !img.isEmpty() ? img.getSize() : {}));
         if (blank) switchToSafeGpu('окно не отрисовалось');
+        else if (process.platform === 'win32' && app.isPackaged && !process.env.XV_SMOKE && !img.isEmpty()) {
+          require('./update-guard').confirmUpdate(path.dirname(process.execPath), app.getVersion(), updLog);
+        }
       } catch (err) { startLog('проверка отрисовки: ошибка', err); }
     }, 4000);
   });
@@ -173,6 +176,7 @@ setInterval(() => {
 // Новые версии выкладываются в «Релизы» репозитория GitHub (их собирает GitHub Actions). Программа сама проверяет
 // их при запуске и каждые 3 часа, тихо скачивает и ставит при следующем закрытии — или сразу по кнопке «Обновить».
 // Проекты, настройки, ключ и тренировки лежат в папке данных — обновление их не трогает.
+let updateProtection = null;
 let updater = null, updState = { state: 'idle' };
 const updLogFile = () => path.join(app.getPath('userData'), 'update-log.txt');
 function updLog(...a) {
@@ -229,9 +233,28 @@ function setupUpdater() {
     setTimeout(check, 8000); setInterval(check, 3 * 3600 * 1000);
     return;
   }
+  if (/\.xv-previous-\d+\.\d+\.\d+$/i.test(path.dirname(process.execPath))) {
+    updState = { state:'off', error:'Запущена резервная версия.' };
+    return;
+  }
   try { updater = require('electron-updater').autoUpdater; } catch (e) { updState = { state: 'off', error: 'модуль обновлений не установлен' }; updLog('нет electron-updater', e); return; }
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
+  updater.disableWebInstaller = true;
+  if (process.platform === 'win32') {
+    const target = path.dirname(process.execPath);
+    let size = 0;
+    try { size = JSON.parse(fs.readFileSync(path.join(process.resourcesPath,'xv-files.json'),'utf8')).bytes; }
+    catch (e) { updLog('нет оценки размера приложения',e); }
+    updateProtection = require('./update-guard').updateGuard({
+      target, temp: os.tmpdir(), size, updater, log: updLog,
+      busy: () => !!(waitingJob || busyRecordings.size || liveState().active || currentDownload)
+    });
+    const { powerMonitor } = require('electron');
+    powerMonitor.on('suspend', updateProtection.suspend);
+    powerMonitor.on('resume', updateProtection.resume);
+    app.on('will-quit', updateProtection.onQuit);
+  }
   updater.allowDowngrade = false;
   updater.allowPrerelease = betaOn();
   updState.beta = updater.allowPrerelease;
@@ -240,7 +263,10 @@ function setupUpdater() {
   updater.on('update-available', (i) => updSend({ state: 'downloading', version: i.version, percent: 0 }));
   updater.on('update-not-available', () => updSend({ state: 'latest', checkedAt: Date.now() }));
   updater.on('download-progress', (p) => updSend({ state: 'downloading', percent: Math.max(0, Math.min(100, Math.round(p.percent || 0))) }));
-  updater.on('update-downloaded', (i) => updSend({ state: 'ready', version: i.version, percent: 100 }));
+  updater.on('update-downloaded', (i) => {
+    updateProtection?.downloaded(i);
+    updSend({ state: 'ready', version: i.version, percent: 100, error: '' });
+  });
   updater.on('error', (e) => { updLog('ошибка', e); if (updState.state !== 'ready') updSend({ state: 'error', error: updFriendly(e), checkedAt: Date.now() }); });
   const check = () => { if (updState.state === 'downloading' || updState.state === 'ready') return; updater.checkForUpdates().catch((e) => updLog('проверка', e)); };
   setTimeout(check, 8000);
@@ -365,6 +391,8 @@ ipcMain.handle('update-check', async () => {
 ipcMain.handle('update-install', () => {
   if (updater && updState.state === 'manual') { updLog('Mac: открываю загрузку ' + updState.version); updater.quitAndInstall(); return true; }
   if (!updater || updState.state !== 'ready') return false;
+  const reason = updateProtection?.approve();
+  if (reason) { updSend({ error: reason }); return false; }
   updLog('устанавливаю ' + updState.version);
   setImmediate(() => { try { updater.quitAndInstall(true, true); } catch (e) { updLog('установка', e); } });
   return true;
@@ -424,6 +452,8 @@ function createWindow() {
     event.preventDefault();
     win.webContents.send('live-status', { phase: 'wait', stage: 'closing' });
   });
+  win.on('query-session-end', () => updateProtection?.ending());
+  win.on('session-end', () => updateProtection?.ending());
   hookUiZoom(win);
   watchFirstPaint(win);
   win.maximize();
