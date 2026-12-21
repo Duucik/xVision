@@ -1,7 +1,16 @@
 # xvision-pair-v1
 name: Сборка двух редакций xVision
-run-name: "xVision • ${{ inputs.check_only && 'Проверка' || 'Тестовый выпуск' }} • ${{ github.ref_name }}"
+run-name: "xVision • ${{ (github.event_name == 'push' || inputs.check_only) && 'Проверка' || 'Тестовый выпуск' }} • ${{ github.ref_name }}"
 on:
+  # Automatic checks are scoped to this review branch and release tooling.
+  # They cannot access release credentials or publish either edition.
+  push:
+    branches: [feature/launcher-dual-release]
+    paths:
+      - .github/workflows/release.yml
+      - .github/pair-stage.cjs
+      - .github/pair-verify.cjs
+      - build/pair-edition.cjs
   workflow_dispatch:
     inputs:
       check_only:
@@ -36,7 +45,7 @@ jobs:
         env:
           SHA: ${{ inputs.expected_sha }}
           VERSION: ${{ inputs.expected_version }}
-          ONLY: ${{ inputs.check_only }}
+          ONLY: ${{ github.event_name == 'push' || inputs.check_only }}
         run: |
           set -euo pipefail
           v=$(node -p "require('./package.json').version")
@@ -83,6 +92,8 @@ jobs:
       - run: npx electron-builder --${{ matrix.target }} --${{ matrix.arch }} --publish never
       - if: runner.os == 'Windows'
         run: node .github/check-build.js
+      - name: Проверка редакции, версии и оформления
+        run: node .github/pair-verify.cjs ${{ matrix.edition }} ${{ matrix.arch }} ${{ needs.source.outputs.version }}
       - name: Проверка канала обновлений и запуска
         shell: bash
         run: |
@@ -100,8 +111,9 @@ jobs:
           grep -Ex "repo: $repo[[:space:]]*" "$dir/app-update.yml"
           XV_SMOKE=1 "$exe" > smoke.log 2>&1 &
           for i in {1..75}; do grep -q SMOKE smoke.log && break; sleep 1; done
-          grep SMOKE smoke.log
-          if grep SMOKE smoke.log | grep -q ОШИБКА; then exit 1; fi
+          grep -q 'SMOKE .*нейросеть: ok' smoke.log
+          if grep -q 'SMOKE .*ОШИБКА' smoke.log; then exit 1; fi
+          echo "Запуск, ffmpeg, yt-dlp и модуль ИИ проверены"
       - uses: actions/upload-artifact@v4
         with:
           name: pair-${{ matrix.edition }}-${{ matrix.platform }}
@@ -130,7 +142,7 @@ jobs:
           VERSION: ${{ needs.source.outputs.version }}
   preview:
     needs: [source, validate]
-    if: inputs.check_only == false && inputs.expected_sha == github.sha && inputs.expected_version == needs.source.outputs.version
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/launcher-dual-release' && inputs.check_only == false && inputs.expected_sha == github.sha && inputs.expected_version == needs.source.outputs.version
     runs-on: ubuntu-latest
     permissions:
       contents: write
