@@ -61,5 +61,11 @@ if (require.main === module) {
   assert.equal(process.env.GITHUB_ACTIONS,'true');
   assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
   prepare(path.resolve(__dirname, '..'), process.argv[2]);
+  // The platform-specific file patterns can re-include resources. Keep the
+  // academy artwork outside the packaging root of the disposable Standard job.
+  if (process.argv[2] === 'standard') {
+    const omitted = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,'xv-omitted-'));
+    fs.renameSync(path.join(__dirname,'..','logos','avangard.png'),path.join(omitted,'avangard.png'));
+  }
 }
 module.exports = prepare;

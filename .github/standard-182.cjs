@@ -16,6 +16,7 @@ assertEdition(pkg);
 assert.equal(pkg.build.appId,'com.hockeyanalytics.app');
 assert.equal(pkg.build.productName,'xVision');
 assert.equal(pkg.build.publish[0].repo,'xVision-Standard');
+assert.ok(!fs.existsSync('logos/avangard.png'), 'Club artwork in the Standard packaging root');
 
 function migrationTest() {
   // Specialise only the two disposable CI tests. No installer or runtime changes.
@@ -53,7 +54,7 @@ function verify() {
   assertEdition(JSON.parse(read('package.json').toString()));
   const clean = buf=>buf.toString().trim();
   assert.equal(clean(read('license/public.key')),clean(fs.readFileSync('license/public.key')));
-  assert.ok(!asar.listPackage(file).some(f=>f.includes('avangard.png')));
+  assert.deepEqual(asar.listPackage(file).filter(f=>f.includes('avangard.png')),[]);
   assert.ok(!read('index.html').toString().includes('logos/avangard.png'));
   for (const name of ['xvision.png','xvision-dark.png']) assert.ok(read('logos/'+name).length > 100);
   assert.ok(!read('coach.html').toString().includes("'xvision', 'avangard'"));
