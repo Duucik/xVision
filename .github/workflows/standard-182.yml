@@ -1,0 +1,90 @@
+name: Проверка xVision 1.8.2
+on:
+  push:
+    branches: [feature/launcher-dual-release]
+    paths:
+      - .github/workflows/standard-182.yml
+      - .github/standard-182.cjs
+permissions:
+  contents: read
+env:
+  SOURCE: 3904fff72a31aa51cfd88a5d16fe18832eb6ad22
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, platform: win, arch: x64, name: win}
+          - {os: macos-15, platform: mac, arch: arm64, name: mac-arm}
+          - {os: macos-15-intel, platform: mac, arch: x64, name: mac-intel}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE }}
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Подготовка обычной редакции на базе ITAA 1.8.2
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test -s license/public.key
+          node build/pair-edition.cjs standard
+          node ../control/.github/standard-182.cjs prepare
+      - run: npm install --no-audit --no-fund
+        working-directory: app
+      - run: npm test
+        working-directory: app
+      - run: node prepare-build.js
+        working-directory: app
+      - if: runner.os == 'macOS'
+        run: npm install --no-save --no-audit --no-fund electron-builder@26.18.0
+        working-directory: app
+      - name: Сборка установщика
+        working-directory: app
+        run: npx electron-builder --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+      - if: runner.os == 'Windows'
+        name: Проверка установки и перехода с 1.7.3 на 1.8.2
+        working-directory: app
+        run: node .github/check-build.js
+      - name: Проверка версии, лицензирования, логотипа и канала обновления
+        working-directory: app
+        run: node ../control/.github/standard-182.cjs verify ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pair-standard-${{ matrix.name }}
+          path: |
+            app/dist/*Setup-*.exe
+            app/dist/*.exe.blockmap
+            app/dist/latest.yml
+            app/dist/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  validate:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: staged
+          pattern: pair-standard-*
+      - name: Проверка пяти файлов и контрольной суммы обновления
+        run: |
+          node -e "require('./.github/pair-stage.cjs').validate('staged',{id:'standard',prefix:'xVision'},'1.8.2')"
+          sha256sum staged/pair-standard-*/* >> "$GITHUB_STEP_SUMMARY"
