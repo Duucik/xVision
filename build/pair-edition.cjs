@@ -33,7 +33,13 @@ function prepare(root, edition) {
   b.nsis.artifactName = 'xVision-Setup-${version}.${ext}';
   b.dmg.title = 'xVision ${version}';
   b.dmg.artifactName = b.mac.artifactName = 'xVision-${version}-${arch}.${ext}';
-  b.files.push('!logos/avangard.png');
+  // Use only positive paths. A later negative glob does not reliably remove
+  // files already matched by electron-builder's logo wildcard on every OS.
+  const logos = b.files.indexOf('logos/*.png');
+  assert.ok(logos >= 0, 'Review the edition logo list');
+  b.files.splice(logos, 1, 'logos/xvision.png', 'logos/xvision-dark.png');
+  edit('index.html', /  \.academy-brand #brandHome \.brand-logo[\s\S]*?(?=  \.brand-title \{)/g, '');
+  edit('index.html', "<script>if (window.api?.academyBrand === true) document.documentElement.classList.add('academy-brand');</script>", '');
   // electron-builder removes the build section from packaged package.json.
   edit('main.js', /const ghRepo = \(\) => [^\r\n]+/g, "const ghRepo = () => require('./package.json').xvReleaseRepo;");
   edit('main.js', "path.join(app.getPath('appData'), 'hockey-video-analysis-itaa')", "path.join(app.getPath('appData'), 'hockey-video-analysis')");

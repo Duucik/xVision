@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: 3904fff72a31aa51cfd88a5d16fe18832eb6ad22
+  SOURCE: ${{ github.sha }}
 jobs:
   package:
     strategy:

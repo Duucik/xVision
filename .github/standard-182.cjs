@@ -54,6 +54,8 @@ function verify() {
   const clean = buf=>buf.toString().trim();
   assert.equal(clean(read('license/public.key')),clean(fs.readFileSync('license/public.key')));
   assert.ok(!asar.listPackage(file).some(f=>f.includes('avangard.png')));
+  assert.ok(!read('index.html').toString().includes('logos/avangard.png'));
+  for (const name of ['xvision.png','xvision-dark.png']) assert.ok(read('logos/'+name).length > 100);
   assert.ok(!read('coach.html').toString().includes("'xvision', 'avangard'"));
   assert.ok(read('main.js').toString().includes("path.join(app.getPath('appData'), 'hockey-video-analysis')"));
   const updater = fs.readFileSync(path.join(res,'app-update.yml'),'utf8');
