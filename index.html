@@ -1067,6 +1067,7 @@
   html.mac .titlebar { padding-left: 84px; padding-right: 14px; }
 </style>
 <link rel="stylesheet" href="themes.css" media="screen">
+<link rel="stylesheet" href="review.css">
 <script src="theme.js"></script>
 <script>if (window.api?.academyBrand === true) document.documentElement.classList.add('academy-brand');</script>
 </head>
@@ -1110,6 +1111,9 @@
     <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4"/><path d="M19 5a10 10 0 0 1 0 14"/><path d="M5 19a10 10 0 0 1 0-14"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-display" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M7 21h10"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
     <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7 14h10"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M3 21h18"/><path d="M8 21v-4M16 21v-4"/><path d="m10 8.5 4 2.3-4 2.3z"/></symbol>
     <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6.5V5h14v1.5"/><path d="M12 5v14"/><path d="M9 19h6"/></symbol>
@@ -1136,6 +1140,7 @@
     <div class="tb-center"><span class="file-chip" id="fileChip"></span></div>
     <div class="tb-right">
       <span class="save-status" id="saveStatus"></span><button type="button" class="tbtn" id="retryProjectSave" hidden></button>
+      <button type="button" class="tbtn" id="meetingBtn" aria-pressed="false" style="display:none"><svg class="ic"><use href="#i-display"/></svg><span>Собрание</span></button>
       <button type="button" class="tbtn" id="relaxBtn" aria-pressed="false" style="display:none;">Relax</button>
       <button class="tbtn" id="timingBtn" style="display:none;"><svg class="ic"><use href="#i-timer"/></svg><span data-i18n="timing_btn">Тайминги</span></button>
       <button class="tbtn" id="linkBtn"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="link_btn">По ссылке</span></button>
@@ -1145,6 +1150,15 @@
     </div>
   </header>
 
+  <div id="meetingBar">
+    <button class="tbtn icon" id="meetingPrevious"><svg class="ic"><use href="#i-prev"/></svg></button>
+    <select id="meetingClips"></select>
+    <button class="tbtn icon" id="meetingNext"><svg class="ic"><use href="#i-next"/></svg></button>
+    <button class="tbtn icon" id="meetingReplay"><svg class="ic"><use href="#i-replay"/></svg></button>
+    <button class="tbtn" id="meetingGraphics"><svg class="ic"><use href="#i-pen"/></svg><span></span></button>
+    <button class="tbtn primary" id="meetingOutput"><svg class="ic"><use href="#i-display"/></svg><span></span></button>
+    <button class="tbtn" id="meetingExit"><svg class="ic"><use href="#i-x"/></svg><span></span></button>
+  </div>
   <div class="toolbar" id="tagBar">
     <span class="tb-label" data-i18n="tags_label">Теги</span>
     <div class="chips" id="tagsList"></div>
@@ -1208,6 +1222,7 @@
           <textarea class="v-text" id="vText" rows="1" spellcheck="false" autocomplete="off"></textarea>
           <video id="video" preload="auto"></video>
           <canvas id="drawCanvas"></canvas>
+          <canvas id="meetingInk"></canvas>
           <div class="video-error" id="videoError">
             <span class="label">Видео не воспроизводится</span>
             <p id="videoErrorText" style="font-size: 13px; max-width: 360px; color: var(--muted);"></p>
@@ -1217,6 +1232,13 @@
           <div class="pos-busy" id="posBusy"><span class="pb-spin"></span><span id="posBusyText"></span></div>
           <div class="mode-badge" id="modeBadge"></div>
           <div class="hold-badge" id="holdBadge"></div>
+        </div>
+        <div id="meetingTools">
+          <span id="meetingGrip" aria-hidden="true">⠿</span>
+          <button class="tbtn" id="meetingBrush"><svg class="ic"><use href="#i-pen"/></svg><span></span></button>
+          <input type="color" id="meetingColor" value="#ffcb36">
+          <button class="tbtn icon" id="meetingUndo"><svg class="ic"><use href="#i-undo"/></svg></button>
+          <button class="tbtn icon" id="meetingClear"><svg class="ic"><use href="#i-eraser"/></svg></button>
         </div>
         <div class="clip-pop" id="clipPop">
           <div class="cp-head"><svg class="ic"><use href="#i-film"/></svg><span class="cp-title" data-i18n="cp_title">Клип снят</span><span class="cp-meta" id="cpMeta"></span><button type="button" class="cp-x" id="cpClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
@@ -1321,6 +1343,25 @@
     </section>
   </div>
 </div>
+
+<dialog id="tagEdit" aria-labelledby="tagEditHeading">
+  <form method="dialog" id="tagEditForm">
+    <h2 id="tagEditHeading"></h2>
+    <label class="tag-kind"><input id="tagInterval" type="checkbox"><b id="tagKindLabel"></b></label>
+    <p id="tagEditHint"></p>
+    <div id="tagRanges">
+      <label><span id="tagBeforeText"></span><output for="tagBefore"></output>
+        <input id="tagBefore" type="range" min="0" max="60" step="1"></label>
+      <label><span id="tagAfterText"></span><output for="tagAfter"></output>
+        <input id="tagAfter" type="range" min="0" max="60" step="1"></label>
+      <p id="tagTotal" aria-live="polite"></p>
+    </div>
+    <div class="tag-edit-actions">
+      <button class="tbtn" id="tagCancel" type="button"></button>
+      <button class="tbtn primary" id="tagSave" type="submit"></button>
+    </div>
+  </form>
+</dialog>
 
 <div class="modal-overlay" id="whatsNewOverlay">
   <div class="modal modal-wide" style="width:min(780px,92vw);max-width:780px">
@@ -1594,6 +1635,8 @@
 </div>
 
 <script src="replay-time.js"></script>
+<script src="tag-intervals.js"></script>
+<script src="meeting.js"></script>
 <script src="vk-links.js"></script>
 <script src="vendor/hls.min.js"></script>
 <script>
@@ -1617,7 +1660,10 @@
   };
   const REPEATABLE = { seekBack5: 1, seekFwd5: 1, seekBack1: 1, seekFwd1: 1, frameBack: 1, frameFwd: 1 }; // при удержании клавиши повторяются только перемотки
 
+  let meeting = null;
   const LS_TAGS = 'hockeyapp:tags';
+  const LS_INTERVALS = 'xvision:tag-intervals';
+  const tagIntervals = TagIntervals.read(loadJSON(LS_INTERVALS, {}));
   const LS_HOTKEYS = 'hockeyapp:hotkeys'; // старый формат — читается только для переноса
   const LS_KEYS = 'xvision:keys';
   const LS_LINK = 'xvision:link';
@@ -1698,7 +1744,7 @@
   let hlDetTimer = null, hlDetSeq = 0, hlDrag = null, hlStatusKey = '';
   let hlInfo = {}; // что сообщила нейросеть о последнем кадре: пустой ли он, понадобился ли крупный кадр (trackW)
   let hlColor = '#E3343C', hlStyle = 'ring', hlDur = 5, hlLogo = null, hlActive = null; // hlLogo — логотип для следующих выбранных игроков
-  let recordingTags = {}; // tagName -> { start, strokes: [] } — независимые параллельные записи тегов
+  let recordingTags = Object.create(null); // tagName -> { start, strokes: [] } — независимые параллельные записи тегов
   let currentVideoPath = null;
   let videoFps = 0; // частота кадров открытого видео (узнаём у ffmpeg) — графика в экспорте рисуется на каждый кадр
   let appSettings = { language: 'ru', projectsFolder: '', downloadsFolder: '' };
@@ -1774,7 +1820,7 @@
       hk_cleared: 'Клавиша убрана: {name}', hk_listen: 'Нажмите нужную клавишу. Esc — отмена, Delete — убрать клавишу.',
       settings_seek: 'Шаг перемотки', settings_seek_hint: 'Сколько секунд перематывать по клавишам. Сами клавиши назначаются ниже, в «Горячих клавишах» (например, стрелки — большой шаг, A и D — малый).',
       seek_big: 'Большой шаг', seek_small: 'Малый шаг', sec_short: 'с',
-      tag_chip_title: 'Клик — начать / закончить запись · Esc — отменить запись · зажмите и тяните — поменять порядок · правая кнопка — удалить',
+      tag_chip_title: 'Клик — начать / закончить запись · Esc — отменить запись · зажмите и тяните — поменять порядок · правая кнопка — изменить интервал или удалить',
       tag_rec_cancelled: 'Запись тега «{name}» отменена',
       tag_del_title: 'Удалить тег?', tag_del_text: 'Тег «{name}» будет убран из списка тегов. Уже нарезанные клипы с этим тегом останутся в журнале.',
       tag_del_text_rec: 'Тег «{name}» будет убран из списка, а его текущая запись — отменена. Уже нарезанные клипы с этим тегом останутся в журнале.',
@@ -1843,7 +1889,7 @@
       project_from_link: 'из ссылки', project_missing_link: 'видео удалено с диска — нажмите, чтобы скачать заново',
       project_redownload_confirm: 'Видео удалено с диска. Скачать заново по сохранённой ссылке?\n\nОтмена — указать файл вручную.',
       tags_label: 'Теги',
-      tags_hint: 'Теги независимы: можно запустить сразу несколько (нажали один — он идёт в фоне, нажали второй — оба пишутся параллельно). Рисунок привязывается к последнему нажатому активному тегу. Чтобы завершить тег — нажмите на него ещё раз. Удалить тег — правая кнопка мыши. Значок клавиатуры на теге — назначить горячую клавишу.',
+      tags_hint: 'Теги независимы: можно запустить сразу несколько (нажали один — он идёт в фоне, нажали второй — оба пишутся параллельно). Рисунок привязывается к последнему нажатому активному тегу. Чтобы завершить тег — нажмите на него ещё раз. Правая кнопка → Редактировать — задать время до и после нажатия. Интервальный тег создаёт клип за один клик. Значок клавиатуры на теге — назначить горячую клавишу.',
       new_tag_placeholder: 'Новый тег…',
       clips_title: 'Журнал клипов', clip_search_placeholder: 'Поиск по названию клипа…',
       select_all: 'Выбрать все', select_none: 'Снять всё',
@@ -1927,7 +1973,7 @@
       hk_cleared: 'Key cleared: {name}', hk_listen: 'Press the key you want. Esc — cancel, Delete — clear the key.',
       settings_seek: 'Seek step', settings_seek_hint: 'How many seconds the seek keys jump. The keys themselves are assigned below in Hotkeys (e.g. arrows — big step, A and D — small step).',
       seek_big: 'Big step', seek_small: 'Small step', sec_short: 's',
-      tag_chip_title: 'Click — start / stop recording · Esc — cancel recording · press and drag — reorder · right click — delete',
+      tag_chip_title: 'Click — start / stop recording · Esc — cancel recording · press and drag — reorder · right click — edit interval or delete',
       tag_rec_cancelled: 'Recording of tag “{name}” cancelled',
       tag_del_title: 'Delete tag?', tag_del_text: 'Tag “{name}” will be removed from the tag list. Clips already cut with this tag stay in the log.',
       tag_del_text_rec: 'Tag “{name}” will be removed from the list and its current recording cancelled. Clips already cut with this tag stay in the log.',
@@ -1996,7 +2042,7 @@
       project_from_link: 'from link', project_missing_link: 'video removed from disk — click to download again',
       project_redownload_confirm: 'The video was removed from disk. Download it again from the saved link?\n\nCancel — locate the file manually.',
       tags_label: 'Tags',
-      tags_hint: 'Tags are independent: start several at once (one runs in the background, start another — both record in parallel). A drawing is linked to the most recently started active tag. Click a tag again to finish it. Right-click a tag to delete it. The keyboard icon on a tag sets its hotkey.',
+      tags_hint: 'Tags are independent: start several at once (one runs in the background, start another — both record in parallel). A drawing is linked to the most recently started active tag. Click a tag again to finish it. Right-click a tag to set the time before and after a single click, or to delete the tag. The keyboard icon on a tag sets its hotkey.',
       new_tag_placeholder: 'New tag…',
       clips_title: 'Clip log', clip_search_placeholder: 'Search by clip name…',
       select_all: 'Select all', select_none: 'Select none',
@@ -2075,6 +2121,7 @@
   function projectData() {
     return {
       clips, strokesByKey, highlightsByKey, pausesByKey, graphicsByKey, tags,
+      tagIntervals: Object.fromEntries(tagIntervals),
       media: (() => { const o = {}; Object.keys(graphicsByKey).forEach((k) => (graphicsByKey[k] || []).forEach((g) => { if (g.img && mediaLib[g.img]) o[g.img] = mediaLib[g.img]; })); return o; })(),
       logos: (() => { const o = {}; logosUsedInProject().forEach((id) => { const m = logoMeta(id); if (m) o[id] = m; }); return o; })(),
       duration: duration || 0,
@@ -2131,7 +2178,14 @@
     mediaLib = (project.media && typeof project.media === 'object') ? project.media : {};
     if (project.logos && typeof project.logos === 'object') Object.keys(project.logos).forEach((id) => { const m = project.logos[id]; if (m && m.src && !logoReg.has(id)) logoReg.set(id, m); });
     if (Array.isArray(project.tags)) {
-      project.tags.forEach((tg) => { if (tags.indexOf(tg) === -1) tags.push(tg); });
+      // Imported tags bring their intervals. Opening an older project must not undo local edits.
+      const imported = TagIntervals.read(project.tagIntervals);
+      project.tags.forEach(tg => {
+        if (typeof tg !== 'string' || tags.includes(tg)) return;
+        tags.push(tg);
+        if (imported.has(tg)) tagIntervals.set(tg, imported.get(tg));
+      });
+      saveJSON(LS_INTERVALS, Object.fromEntries(tagIntervals));
       saveJSON(LS_TAGS, tags);
     }
     return clips.length > 0;
@@ -2147,6 +2201,11 @@
     clipsTitle.textContent = t('clips_title');
     newTagInput.placeholder = t('new_tag_placeholder');
     tagsHelp.title = t('tags_hint');
+    for (const el of document.querySelectorAll('#modeSw button, #linkBtn, #loadVideoBtn, #timingBtn')) {
+      el.setAttribute('aria-label', el.textContent.trim());
+      if (el !== timingBtn) el.title = el.textContent.trim();
+    }
+    meeting?.labels();
     fastPill.title = t('fast_hint');
     timingBtn.title = t('timing_btn_title');
     volumeInput.title = t('volume'); speedSel.title = t('speed');
@@ -2181,6 +2240,7 @@
   function showHome() {
     if (cameraBusy()) return;
     if (!flushProjectSave(true)) return;
+    meeting?.close();
     video.pause();
     if (video._hls) { try { video._hls.destroy(); } catch (e) {} video._hls = null; }
     liveInfo = null; liveRenderUI();
@@ -2190,6 +2250,7 @@
     mainView.classList.remove('active');
     tagBar.classList.remove('show');
     homeView.style.display = 'flex';
+    $('meetingBtn').style.display = 'none';
     $('relaxBtn').style.display = 'none';
     timingBtn.style.display = 'none';
     fileChip.classList.remove('show');
@@ -2202,6 +2263,7 @@
     homeView.style.display = 'none';
     mainView.classList.add('active');
     tagBar.classList.add('show');
+    $('meetingBtn').style.display = '';
     $('relaxBtn').style.display = '';
     timingBtn.style.display = '';
     fitVideoBox();
@@ -2292,6 +2354,7 @@
     if (m?.state === 'error' && capture && capture.vod === m.vod) stopCamera(capture).catch(e => toast(e.message, true));
     if (!m || !liveInfo || m.vod !== liveInfo.vod) return;
     Object.assign(liveInfo, { active: !!m.active, state: m.state, dur: m.dur, behind: m.behind || 0 });
+    if (updateIntervalClips()) renderClips();
     if (m.state === 'ended' || m.state === 'error') toast(m.state === 'ended' ? t('live_ended_toast') : t('live_err_toast') + (m.error ? ': ' + m.error : ''), m.state === 'error');
     liveRenderUI();
   });
@@ -2322,6 +2385,7 @@
       finally { info.finalizing = false; }
       if (liveInfo !== info) return;
       liveInfo.active = false; liveInfo.state = 'stopped'; liveRenderUI();
+      if (updateIntervalClips()) renderClips();
     }
     // склеить в MP4 — разбор переедет на обычный видеофайл
     if (!flushProjectSave(true)) return;
@@ -2583,6 +2647,7 @@
       projectObj = result.data;
       if (result.oldCopyKept) toast(te('Разбор перенесён. Старая копия также сохранена.', 'Project moved. The old copy was also retained.'));
     }
+    meeting?.close();
     projectLoaded = false;
     currentVideoPath = filePath;
     videoFps = 0; fetchVideoFps(filePath);
@@ -2594,7 +2659,7 @@
     fileChip.title = filePath;
     fileChip.classList.add('show');
     videoError.classList.remove('active');
-    clips = []; strokesByKey = {}; highlightsByKey = {}; recordingTags = {};
+    clips = []; strokesByKey = {}; highlightsByKey = {}; recordingTags = Object.create(null);
     if (hlMode) exitHlMode();
     holdState = null; holdBadge.classList.remove('show');
     selectedClipId = null; clipEnd = null; inPoint = null; outPoint = null; duration = 0; drawPending = null;
@@ -2610,6 +2675,7 @@
     let restored = false;
     if (proj) { restored = applyProject(proj); duration = duration || proj.duration || 0; pendingSeek = proj.lastPosition || 0; } else { pendingSeek = 0; }
     projectLoaded = true;
+    updateIntervalClips();
     tagFilter.clear();
     dock.classList.add('collapsed'); // разбор открывается без журнала клипов — всё место под видео; журнал открывается «усами» внизу
     showMain();
@@ -2792,6 +2858,7 @@
   });
   video.addEventListener('loadedmetadata', () => {
     duration = video.duration;
+    updateIntervalClips();
     videoError.classList.remove('active');
     fitVideoBox();
     if (pendingSeek > 0 && pendingSeek < duration - 1) video.currentTime = pendingSeek;
@@ -2805,6 +2872,7 @@
     const d = video.duration;
     if (!isFinite(d) || d <= 0 || Math.abs(d - duration) < 0.5) return;
     duration = d;
+    updateIntervalClips();
     if (liveInfo) { if (!liveInfo.active || !(liveInfo.dur > d)) liveInfo.dur = Math.max(liveInfo.dur || 0, d); liveRenderUI(); }
     renderClips();
   });
@@ -2872,6 +2940,7 @@
   function seekBy(delta) {
     if (!duration) return;
     if (pendingBlock()) return;
+    if (meeting?.active && holdState) endHold(false);
     video.currentTime = clamp(video.currentTime + delta, 0, duration);
     clipEnd = null;
   }
@@ -2914,6 +2983,7 @@
   }
   function scrubTo(ratio) {
     if (!duration) return;
+    if (meeting?.active && holdState) endHold(false);
     scrubTarget = ratio * duration;
     clipEnd = null;
     if (!scrubRaf) scrubRaf = requestAnimationFrame(applyScrub);
@@ -3038,6 +3108,7 @@
   $('lastClip').addEventListener('contextmenu', (e) => { e.preventDefault(); if (lcId) openClipEditor(lcId); });
   function setSelectedClip(id) {
     selectedClipId = id;
+    meeting?.refreshSelection();
     setTimeout(() => { updateDrawUI(); }, 0);
     clipsList.querySelectorAll('.clip-item.selected').forEach((el) => el.classList.remove('selected'));
     track.querySelectorAll('.clip-tick.active').forEach((el) => el.classList.remove('active'));
@@ -3050,7 +3121,7 @@
     renderFreezeMarks();
   }
   function playClip(clip) {
-    if (pendingBlock()) return;
+    if (pendingBlock() || stillRecording(clip)) return;
     if (holdState) endHold(false);
     video.currentTime = clip.start;
     lastTickTime = clip.start - 0.02;
@@ -3089,6 +3160,7 @@
   function renderClips() {
     scheduleProjectSave();
     renderTagFilter();
+    meeting?.refresh();
     const shown = visibleClips(); // по порядку создания: последний снятый клип — внизу списка
     const nSel = shown.filter((c) => c.checked !== false).length;
     $('expNs').textContent = $('expNm').textContent = clips.length ? String(nSel) : '';
@@ -3117,7 +3189,7 @@
         '<input class="clip-name" maxlength="80">' +
         '<span class="c-tag">' + esc(c.tag || '') + '</span>' +
         '<span class="c-time">' + fmt(c.start) + '</span>' +
-        '<span class="c-time">' + fmt(c.end) + '</span>' +
+        '<span class="c-time">' + (c.intervalUntil ? '<b class="tag-live">● ' + fmt(c.intervalUntil) + '</b>' : fmt(c.end)) + '</span>' +
         '<span class="c-time">' + Math.max(0, Math.round(c.end - c.start)) + ' с</span>' +
         '<span class="c-draw" title="' + esc(t('drawn_mark') + (hasHold(c.id) ? ' · ' + t('hold_clip') : '')) + '">' + (hasDrawing(c.id) ? ico('pen') : '') + (hasHold(c.id) ? ico('pause') : '') + (hasHl(c.id) ? ico('player') : '') + (hasRep(c.id) ? ico('replay') : '') + (hasGfx(c.id) ? ico('text') : '') + (c.mute ? ico('mute') : '') + (clipSlows(c).length ? '<span class="c-ed" title="' + esc(t('slow_mark')) + '">×' + String(Math.round(Math.min(...clipSlows(c).map((x) => x.speed)) * 100) / 100).replace('.', ',') + '</span>' : '') + (c.edited ? '<span class="c-ed" title="' + esc(t('edited_mark')) + '">' + esc(t('edited_short')) + '</span>' : '') + '</span>' +
         '<span class="c-act"><button data-act="play" title="' + esc(t('play_clip')) + '">' + ico('play', 'solid') + '</button>' +
@@ -3154,7 +3226,7 @@
     lcId = c.id;
     const nm = $('lcName'); if (document.activeElement !== nm) nm.value = c.name;
     $('lcNum').textContent = clips.length + ' / ' + clips.length;
-    $('lcMeta').innerHTML = (c.tag ? '<b>' + esc(c.tag) + '</b> · ' : '') + fmt(c.start) + '–' + fmt(c.end) + ' · ' + Math.max(0, Math.round(c.end - c.start)) + ' ' + esc(t('sec_short'));
+    $('lcMeta').innerHTML = (c.intervalUntil ? '<b class="tag-live">● ' + te('Запись', 'Recording') + '</b> · ' : '') + (c.tag ? '<b>' + esc(c.tag) + '</b> · ' : '') + fmt(c.start) + '–' + fmt(c.end) + ' · ' + Math.max(0, Math.round(c.end - c.start)) + ' ' + esc(t('sec_short'));
     box.title = t('lc_tip');
     renderRecentClips();
   }
@@ -3379,6 +3451,9 @@
     tags = tags.filter((x) => x !== tagName);
     delete recordingTags[tagName]; // отменяет незавершённую запись этого тега, если она шла
     delete tagKeys[tagName]; saveKeys();
+    tagIntervals.delete(tagName);
+    saveJSON(LS_INTERVALS, Object.fromEntries(tagIntervals));
+    scheduleProjectSave();
     if (listeningId === tid) listeningId = null;
     saveJSON(LS_TAGS, tags);
     updateDrawUI(); redraw();
@@ -3395,6 +3470,55 @@
     if (ok && tags.indexOf(tagName) !== -1) deleteTag(tagName);
   }
 
+  function editTag(name) {
+    if (recordingTags[name]) {
+      toast(te('Сначала завершите запись этого тега.', 'Finish recording this tag first.'), true);
+      return;
+    }
+    const modal = $('tagEdit'), on = $('tagInterval'), before = $('tagBefore'), after = $('tagAfter');
+    const pair = tagIntervals.get(name);
+    $('tagEditHeading').textContent = te('Тег «' + name + '»', 'Tag “' + name + '”');
+    $('tagKindLabel').textContent = te('Интервальный тег', 'Interval tag');
+    $('tagBeforeText').textContent = te('До нажатия', 'Before');
+    $('tagAfterText').textContent = te('После нажатия', 'After');
+    $('tagSave').textContent = te('Сохранить', 'Save');
+    $('tagCancel').textContent = te('Отмена', 'Cancel');
+    on.checked = !!pair;
+    before.value = pair?.before ?? 5;
+    after.value = pair?.after ?? 5;
+    function preview() {
+      const total = +before.value + +after.value;
+      $('tagEditHint').textContent = on.checked
+        ? te('Одно нажатие добавит клип в журнал. Видео продолжит идти.', 'Press once to add a clip without pausing playback.')
+        : te('Первое нажатие начинает запись, второе завершает.', 'Press once to start recording and again to finish.');
+      $('tagRanges').hidden = !on.checked;
+      for (const range of [before, after]) {
+        const value = range.value + ' ' + t('sec_short');
+        range.previousElementSibling.value = value;
+        range.setAttribute('aria-valuetext', value);
+      }
+      $('tagTotal').textContent = total ? te('Длина клипа — ', 'Clip length — ') + total + ' ' + t('sec_short')
+        : te('Выберите хотя бы одну секунду.', 'Select at least one second.');
+      $('tagSave').disabled = on.checked && !total;
+    }
+    on.oninput = before.oninput = after.oninput = preview;
+    $('tagCancel').onclick = () => modal.close();
+    $('tagEditForm').onsubmit = e => {
+      e.preventDefault();
+      if ($('tagSave').disabled || !tags.includes(name)) return;
+      if (on.checked) tagIntervals.set(name, {before: +before.value, after: +after.value});
+      else tagIntervals.delete(name);
+      saveJSON(LS_INTERVALS, Object.fromEntries(tagIntervals));
+      modal.close();
+      renderTags();
+      scheduleProjectSave();
+    };
+    stopListening();
+    preview();
+    modal.showModal();
+  }
+  $('tagEdit').addEventListener('keydown', e => e.stopPropagation());
+
   function renderTags() {
     if (tagDrag && tagDrag.active) { tagRenderPending = true; return; } // не ломаем перетаскивание — перерисуем после
     tagRenderPending = false;
@@ -3404,11 +3528,20 @@
       const chip = document.createElement('div');
       chip.className = 'tag-chip' + (isRecording ? ' recording' : '');
       chip.dataset.tag = tagName;
-      chip.title = t('tag_chip_title');
+      const pair = tagIntervals.get(tagName);
+      chip.title = pair
+        ? te('Один клик — клип. ПКМ — изменить интервал или удалить.', 'One click to clip. Right-click to edit the interval or delete.')
+        : t('tag_chip_title');
       const nameBtn = document.createElement('button');
       nameBtn.className = 'tag-name';
       nameBtn.textContent = (isRecording ? '● ' : '') + tagName;
       nameBtn.onclick = () => { if (!suppressTagClick) onTagClick(tagName); };
+      if (pair) {
+        const times = document.createElement('span');
+        times.className = 'tag-window';
+        times.textContent = '−' + pair.before + ' / +' + pair.after + ' ' + t('sec_short');
+        nameBtn.appendChild(times);
+      }
       chip.appendChild(nameBtn);
       const tid = 't:' + tagName, tcombo = getCombo(tid), isListen = listeningId === tid;
       const keyBtn = document.createElement('button');
@@ -3418,7 +3551,15 @@
       keyBtn.onclick = (e) => { e.stopPropagation(); startListening(tid); };
       chip.appendChild(keyBtn);
       chip.addEventListener('pointerdown', (e) => onTagPointerDown(e, chip, tagName));
-      chip.oncontextmenu = (e) => { e.preventDefault(); askDeleteTag(tagName); };
+      chip.oncontextmenu = e => {
+        e.preventDefault();
+        hideCtxMenu();
+        showCtxMenu(e.clientX, e.clientY, [
+          { icon: 'edit', label: te('Редактировать', 'Edit'), run: () => editTag(tagName) },
+          'sep',
+          { icon: 'trash', label: te('Удалить тег', 'Delete tag'), danger: true, run: () => askDeleteTag(tagName) }
+        ]);
+      };
       tagsList.appendChild(chip);
     });
   }
@@ -3440,17 +3581,39 @@
     renderSideClip(true);
     if (document.body.classList.contains('relax')) showClipPop(c);
   }
+  function availableTime() {
+    return Math.max(Number.isFinite(duration) ? duration : 0,
+      Number.isFinite(liveInfo?.dur) ? liveInfo.dur : 0);
+  }
+  function intervalGrowing() {
+    return !!liveInfo?.active && !['ended','stopped','error'].includes(liveInfo.state);
+  }
+  function updateIntervalClips() {
+    return TagIntervals.advance(clips, availableTime(), intervalGrowing());
+  }
+  function stillRecording(clip) {
+    if (!Number.isFinite(clip?.intervalUntil)) return false;
+    toast(te('Клип ещё записывается. Дождитесь окончания интервала.', 'The clip is still recording. Wait for the interval to finish.'));
+    return true;
+  }
   function onTagClick(tagName) {
     if (!currentVideoPath) return;
     if (pendingBlock()) return;
-    if (recordingTags[tagName]) {
-      // завершить именно эту запись, не трогая остальные активные теги
-      const { start, strokes, hls } = recordingTags[tagName];
-      delete recordingTags[tagName];
-      const end = video.currentTime;
-      if (end > start) {
+    const manual = recordingTags[tagName];
+    const pair = !manual && tagIntervals.get(tagName);
+    if (manual || pair) {
+      const interval = pair && TagIntervals.range(pair, video.currentTime, availableTime(), intervalGrowing());
+      if (pair && !interval) {
+        toast(te('В выбранном интервале нет видео.', 'No video in this interval.'), true);
+        return;
+      }
+      const { start, strokes = [], hls } = manual || interval;
+      if (manual) delete recordingTags[tagName];
+      const end = manual ? video.currentTime : interval.end;
+      if (end > start || interval?.intervalUntil) {
         const countSameTag = clips.filter((c) => c.tag === tagName).length;
         const clip = addClip((clips.length + 1) + '. ' + tagName + ' ' + (countSameTag + 1), start, end, tagName);
+        if (interval?.intervalUntil) clip.intervalUntil = interval.intervalUntil;
         strokesByKey[clip.id] = strokes;
         // подсветки игроков, сделанные за время записи; тот же массив — если слежение ещё идёт, результат попадёт сюда
         if (hls) highlightsByKey[clip.id] = hls;
@@ -3461,10 +3624,15 @@
           highlightsByKey.scratch = scr.filter((x) => mine.indexOf(x) < 0);
           (highlightsByKey[clip.id] = highlightsByKey[clip.id] || []).push(...mine);
         }
-        renderClips(); clipRecorded(clip);
+        renderClips();
+        // One-tap tags never interrupt playback or focus the Relax name field.
+        if (pair) {
+          renderSideClip(true);
+          toast(tagName + ' · ' + fmt(start) + ' – ' + fmt(interval.intervalUntil ?? end) +
+            (clip.intervalUntil ? te(' · идёт запись', ' · recording') : ''));
+        } else clipRecorded(clip);
       }
       if (hlMode) hlRenderList();
-      renderClips();
     } else {
       recordingTags[tagName] = { start: video.currentTime, strokes: [], hls: [], seq: ++recSeq };
       if (hlMode) hlRenderList();
@@ -4295,6 +4463,7 @@
   }, { passive: false });
 
   function redraw() {
+    meeting?.invalidate();
     const w = canvas.width, h = canvas.height;
     ctx.clearRect(0, 0, w, h);
     // во время повтора видео идёт по отрезку, а рисунки и графика считаются от кадра вставки повтора
@@ -5396,6 +5565,7 @@
   }
   async function doExport(mode, only) {
     const selected = only || visibleClips().filter((c) => c.checked !== false);
+    if (selected.some(stillRecording)) return;
     if (selected.length === 0) { exportStatus.textContent = 'Отметьте хотя бы один клип галочкой.'; return; }
     if (!currentVideoPath) return;
     const outputDir = await window.api.selectOutputFolder();
@@ -5840,11 +6010,12 @@
   }
   function runBinding(id) { if (id.charAt(0) === 'a') runAction(id.slice(2)); else onTagClick(id.slice(2)); }
 
-  function anyModalOpen() { return $('liveOverlay').classList.contains('active') || camDialog.classList.contains('active') || confirmOverlay.classList.contains('active') || $('whatsNewOverlay').classList.contains('active') || settingsOverlay.classList.contains('active') || timingOverlay.classList.contains('active') || linkOverlay.classList.contains('active'); }
+  function anyModalOpen() { return $('tagEdit').open || $('liveOverlay').classList.contains('active') || camDialog.classList.contains('active') || confirmOverlay.classList.contains('active') || $('whatsNewOverlay').classList.contains('active') || settingsOverlay.classList.contains('active') || timingOverlay.classList.contains('active') || linkOverlay.classList.contains('active'); }
   document.addEventListener('keydown', (e) => {
     if (document.body.classList.contains('coach-mode')) return; // открыта Тренерская — клавиши видео не работают
     if (listeningId) { handleListenKey(e); return; }
     if (e.code === 'Escape' && ctxMenu.classList.contains('show')) { hideCtxMenu(); return; }
+    if (meeting?.active && !anyModalOpen() && meeting.key(e)) return;
     const tag = (e.target.tagName || '').toLowerCase();
     const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select';
     if (e.code === 'Escape') {
@@ -5861,6 +6032,14 @@
     if (!combo) return;
     const id = allBindingIds().find((x) => getCombo(x) === combo);
     if (!id) return;
+    if (meeting?.active) {
+      if (id === 'a:toggleDraw') {
+        e.preventDefault();
+        if (!e.repeat) meeting.toggleBrush();
+        return;
+      }
+      if (id.startsWith('t:') || ['a:markIn','a:markOut','a:saveClip'].includes(id)) return;
+    }
     e.preventDefault();
     if (e.repeat && !(id.charAt(0) === 'a' && REPEATABLE[id.slice(2)])) return; // удержание клавиши не должно «щёлкать» теги и кнопки
     if (id.charAt(0) === 'a' && HOLD_ACTIONS[id.slice(2)]) { startSpeedHold(id.slice(2), e.code); return; }
@@ -6613,7 +6792,8 @@
   function edPosPreload() { if (ed) posLoadAll(ed.strokes).then(() => { if (ed) edDraw(); }); }
   function openClipEditor(clipId) {
     const clip = clipById(clipId);
-    if (!clip || !currentVideoPath) return;
+    if (!clip || !currentVideoPath || stillRecording(clip)) return;
+    meeting?.close();
     if (holdState) endHold(false);
     video.pause(); clipEnd = null; applyClipFx();
     exitDrawMode();
@@ -8274,6 +8454,7 @@
   }
   function setMode(mode) {
     const coach = mode === 'coach';
+    if (coach) meeting?.close();
     if (coach && !coachLayer) {
       coachLayer = document.createElement('div');
       coachLayer.className = 'coach-layer';
@@ -8311,6 +8492,31 @@
     } catch (err) { reply({ ok: false, error: String((err && err.message) || err) }); }
   });
   if (window.api && api.onUiZoom) api.onUiZoom((z) => { toast(t('ui_zoom') + ' ' + Math.round(z.user * 100) + '%'); fitCoachFrame(); });
+
+  meeting = createMeeting({
+    $, te, video, graphics: canvas, menu: showCtxMenu, toast, togglePlay,
+    clips: visibleClips, selected: () => selectedClipId, play: playClip,
+    enter() {
+      if (!currentVideoPath || pendingBlock() || isDrawing) return false;
+      if (activeRecordingKey()) {
+        toast(te('Завершите запись тега перед собранием.', 'Finish recording the active tags first.'), true);
+        return false;
+      }
+      hideCtxMenu();
+      stopListening();
+      hideClipPop(true);
+      if (hlMode) exitHlMode();
+      exitDrawMode();
+      clearRelaxEdges();
+      document.body.classList.remove('relax');
+      return true;
+    },
+    pauseForInk() {
+      if (holdState) endHold(false);
+      video.pause();
+    },
+    leave() { hideCtxMenu(); applyWorkMode(); }
+  });
 
   // ---------- init ----------
   tags = loadJSON(LS_TAGS, null);
