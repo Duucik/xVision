@@ -409,6 +409,12 @@ function normalizeTheme(value) {
 }
 ipcMain.on('get-ui-theme', event => { event.returnValue = uiTheme; });
 
+const {externalDisplays, installAudienceWindow} = require('./meeting-window');
+ipcMain.handle('meeting-displays', event => {
+  if (!mainWin || mainWin.isDestroyed() || event.sender !== mainWin.webContents) return [];
+  return externalDisplays(mainWin, screen).map(({id, label, size}) => ({id, label, size}));
+});
+
 function createWindow() {
   uiTheme = normalizeTheme(readSettings().theme);
   const win = new BrowserWindow({
@@ -435,6 +441,7 @@ function createWindow() {
     },
   });
 
+  installAudienceWindow(win, screen);
   win.webContents.on('will-prevent-unload', (event) => {
     let en = false;
     try { en = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')).language === 'en'; } catch (_) {}

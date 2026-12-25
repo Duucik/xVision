@@ -1,6 +1,6 @@
 {
   "name": "hockey-video-analysis-itaa",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "xVision (оформление ITAA) — хоккейная видеоаналитика: нарезка, теги, разметка, экспорт",
   "author": "Дудин Данила",
   "main": "main.js",
@@ -44,6 +44,10 @@
       "vk-links.js",
       "vendor/hls.min.js",
       "index.html",
+      "tag-intervals.js",
+      "meeting.js",
+      "meeting-window.js",
+      "review.css",
       "coach.html",
       "themes.css",
       "theme.js",

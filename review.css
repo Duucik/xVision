@@ -1,0 +1,94 @@
+/* One-click clip settings reuse the current theme and tag strip. */
+.tag-window {
+  font-size: 10px; font-variant-numeric: tabular-nums; color: var(--muted);
+  white-space: nowrap; padding-left: 6px; border-left: 1px solid var(--border2);
+}
+.tag-chip:has(.tag-window) { padding: 0 8px; }
+.tag-live { color: var(--accent); font-size: 11px; }
+#tagEdit {
+  color: var(--text); background: var(--panel); width: min(415px,92vw);
+  padding: 24px; border: 1px solid var(--border2); border-radius: 18px; margin: auto;
+  box-shadow: 0 25px 85px #0005;
+}
+#tagEdit::backdrop { background: rgba(0,0,0,.52); }
+#tagEdit h2 { font-size: 19px; margin: 0 0 18px; overflow-wrap: anywhere; }
+#tagEdit label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+#tagEdit input { accent-color: var(--accent); margin: 0; cursor: pointer; }
+#tagEdit input[type=checkbox] { width: 16px; height: 16px; }
+#tagEditHint { color: var(--muted); line-height: 1.5; margin: 9px 0 16px; }
+#tagRanges { padding: 16px; background: var(--surface); border-radius: 12px; }
+#tagRanges label { flex-wrap: wrap; margin-bottom: 16px; }
+#tagRanges output { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+#tagRanges input { width: 100%; }
+#tagTotal { margin: 0; border-top: 1px solid var(--border2); padding-top: 12px; font-weight: 600; }
+.tag-edit-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+#tagEdit .tbtn { height: 34px; }
+
+/* The coach's controls never enter the audience canvas. */
+#meetingBar, #meetingTools, #meetingInk, body.coach-mode #meetingBtn,
+body.meeting :is(#tagBar,.main > .rail,#sidePanel,#pauseFlag,#splitter,#dock,#modeBadge,#holdBadge,
+#relaxBtn,#timingBtn,#linkBtn,#loadVideoBtn,#updBtn,#settingsBtn,#modeSw) { display:none !important; }
+body.meeting #meetingBar {
+  display:flex !important; align-items:center; gap: 7px; padding: 8px 14px;
+  background: var(--surface); border-bottom:1px solid var(--border); flex-shrink:0;
+}
+#meetingClips {
+  flex: 1; min-width: 90px; max-width: 520px; height: 30px; background: var(--panel);
+  border: 1px solid var(--border2); border-radius: 8px; padding: 0 9px; text-overflow: ellipsis;
+}
+#meetingGraphics { margin-left:auto; min-width: 134px; justify-content: center; }
+#meetingBtn[aria-pressed=true], #meetingGraphics[aria-pressed=true] {
+  background: var(--accent-soft); border-color: var(--accent-line);
+}
+body.meeting #meetingInk { display:block !important; touch-action:none; z-index: 4; cursor: pointer; }
+body.meeting #meetingInk.drawing { cursor:crosshair; }
+body.meeting .meeting-clean #drawCanvas { visibility:hidden; }
+body.meeting #meetingTools {
+  display:flex !important; position:absolute; right:16px; bottom:16px;
+  background:var(--panel); border:1px solid var(--border2); border-radius:14px;
+  box-shadow:0 6px 26px #0005; padding:6px; align-items:center; gap:6px; z-index:15;
+}
+#meetingTools .tbtn { border-radius: 9px; }
+#meetingTools #meetingBrush[aria-pressed=true] {
+  background:var(--accent); border-color:var(--accent); color:var(--accent-ink);
+}
+#meetingGrip { display:grid; place-items:center; width:19px; height:30px; font: 20px system-ui; color: var(--muted); cursor:grab; touch-action:none; user-select:none; }
+#meetingGrip:active { cursor:grabbing; }
+#meetingColor { cursor:pointer; padding:3px; width:30px; height:30px; border:0; background:transparent; }
+#meetingColor::-webkit-color-swatch-wrapper { padding:0; }
+#meetingColor::-webkit-color-swatch { border-radius:50%; border:1px solid var(--border2); }
+body:has(.main.active) .tb-center { container-type:inline-size; }
+@container (max-width: 86px) { #fileChip.show { display:none; } }
+@media (max-width: 1460px) {
+  body:has(.main.active):has(#updBtn:is(.ready,.busy)) #linkBtn span,
+  body:has(.main.active):has(#updBtn:is(.ready,.busy)) #fileLabel { display:none; }
+}
+@media (max-width: 1350px) {
+  body:has(.main.active):not(.coach-mode) .titlebar { gap:6px; }
+  body:has(.main.active) .tb-right { gap:5px; }
+  body:has(.main.active) .tb-right .tbtn:not(.icon) { padding:0 8px; }
+  body:has(.main.active) #modeSw button { padding:0 7px; }
+}
+@media (max-width: 1240px) {
+  body:has(.main.active):not(.coach-mode) #modeSw button span { display:none; }
+  body:has(.main.active) #linkBtn span { display:none; }
+}
+@media (max-width: 1100px) {
+  body:has(.main.active) #fileLabel, body:has(.main.active) #timingBtn span,
+  body:has(.main.active) #saveStatus:has(svg) span { display:none; }
+  body:has(.main.active) #retryProjectSave:not([hidden]) { max-width:110px; overflow:hidden; }
+  body:has(.main.active) .save-status { max-width: 104px; }
+  body:has(.main.active) .brand-title { display:none; }
+  body:has(.main.active) #updBtnText { max-width:80px; overflow:hidden; text-overflow:ellipsis; }
+}
+@media (max-width: 960px) {
+  body:has(.main.active) .titlebar .tb-right { gap:3px; }
+  body:has(.main.active) .titlebar .tb-right .tbtn:not(.icon) { padding:0 6px; }
+  body:has(.main.active) #meetingBtn .ic { display:none; }
+}
+@media (max-width: 880px) {
+  body:has(.main.active) .titlebar #meetingBtn .ic { display:inline; }
+  body:has(.main.active) #meetingBtn span, #meetingExit span { display:none; }
+  body.meeting #meetingBar { gap:4px; padding:6px; }
+  #meetingBar .tbtn:not(.icon) { padding:0 6px; }
+}
